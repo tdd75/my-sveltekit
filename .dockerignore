@@ -1,0 +1,14 @@
+node_modules
+build
+.svelte-kit
+test-results
+src/lib/paraglide
+project.inlang/cache
+
+.env
+.env.*
+
+.git
+.idea
+.vscode
+.DS_Store

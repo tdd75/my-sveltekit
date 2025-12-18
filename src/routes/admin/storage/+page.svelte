@@ -1,0 +1,182 @@
+<script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
+	import { Dialog } from 'bits-ui';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
+	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
+	import { userService, type ManagedUser } from '#lib/services/user.js';
+	import { formatBytes } from '#lib/utils.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import { HardDrive, Pencil } from '@lucide/svelte';
+
+	const GB = 1024 ** 3;
+	const MB = 1024 ** 2;
+	const me = useUserProfile();
+	const columns = 'minmax(0,1fr) 14rem 6rem 6rem 11rem';
+
+	let directory = $state<ReturnType<typeof UserDirectory>>();
+	let editing = $state<ManagedUser | null>(null);
+	let mode = $state<'default' | 'custom'>('default');
+	let size = $state(2);
+	let unit = $state(GB);
+	let error = $state('');
+	let saving = $state(false);
+
+	function edit(user: ManagedUser) {
+		const custom = user.storage_quota_bytes;
+		const bytes = custom ?? user.storage?.quota_bytes ?? 2 * GB;
+		mode = custom == null ? 'default' : 'custom';
+		unit = bytes >= GB ? GB : MB;
+		size = Math.round((bytes / unit) * 10) / 10;
+		error = '';
+		editing = user;
+	}
+
+	async function save(event: SubmitEvent) {
+		event.preventDefault();
+		if (!editing) return;
+		if (mode === 'custom' && !(size > 0)) {
+			error = m['admin.quota_invalid']({});
+			return;
+		}
+		saving = true;
+		try {
+			const bytes = mode === 'custom' ? Math.round(size * unit) : null;
+			directory?.replace(await userService.setQuota(editing.id, bytes));
+			editing = null;
+			directory?.notify(m['admin.updated']({}));
+		} catch (err) {
+			error = err instanceof Error ? err.message : String(err);
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<PageTitle parts={[m['admin.storage_title']({}), m['admin.panel']({})]} />
+
+{#snippet head()}
+	<span>{m['admin.user']({})}</span>
+	<span>{m['admin.used']({})}</span>
+	<span>{m['admin.files']({})}</span>
+	<span>{m['admin.share_links']({})}</span>
+	<span>{m['admin.limit']({})}</span>
+{/snippet}
+
+{#snippet row(user: ManagedUser)}
+	{@const used = user.storage?.used_bytes ?? 0}
+	{@const quota = user.storage?.quota_bytes}
+	<UserIdentity {user} self={user.id === me.data?.id} />
+	<div class="space-y-1">
+		<p class="whitespace-nowrap">
+			{formatBytes(used)}
+			{#if quota}<span class="text-muted-foreground">{`/ ${formatBytes(quota)}`}</span>{/if}
+		</p>
+		{#if quota}
+			<div class="h-1.5 overflow-hidden rounded-full bg-muted">
+				<div
+					class="h-full rounded-full {used / quota > 0.9 ? 'bg-destructive' : 'bg-primary'}"
+					style="width: {Math.min(100, (used / quota) * 100)}%"
+				></div>
+			</div>
+		{/if}
+	</div>
+	<span class="text-muted-foreground">
+		<span class="md:hidden">{m['admin.files']({})}: </span>{user.storage?.file_count ?? 0}
+	</span>
+	<span class="text-muted-foreground">
+		<span class="md:hidden">{m['admin.share_links']({})}: </span>{user.storage?.shared_count ?? 0}
+	</span>
+	<div class="flex items-center justify-between gap-2">
+		<span
+			class="rounded-full px-2 py-0.5 text-xs font-medium {user.storage_quota_bytes == null
+				? 'bg-muted text-muted-foreground'
+				: 'bg-primary/10 text-primary'}"
+		>
+			{user.storage_quota_bytes == null
+				? m['admin.quota_default']({})
+				: m['admin.quota_custom']({})}
+		</span>
+		<Button variant="outline" size="sm" onclick={() => edit(user)}>
+			<Pencil class="size-3.5" />
+			{m['admin.edit_quota']({})}
+		</Button>
+	</div>
+{/snippet}
+
+<UserDirectory
+	bind:this={directory}
+	title={m['admin.storage_title']({})}
+	description={() => m['admin.storage_description']({})}
+	icon={HardDrive}
+	{columns}
+	{head}
+	{row}
+/>
+
+<Dialog.Root open={editing !== null} onOpenChange={(open) => !open && (editing = null)}>
+	<Dialog.Portal>
+		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
+		<Dialog.Content
+			class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-xl outline-none"
+		>
+			{#if editing}
+				<Dialog.Title class="text-lg font-semibold">{m['admin.quota_title']({})}</Dialog.Title>
+				<Dialog.Description class="mt-1 truncate text-sm text-muted-foreground">
+					{editing.email}
+				</Dialog.Description>
+				<form class="mt-4 space-y-4" onsubmit={save}>
+					<div class="grid gap-3" role="radiogroup">
+						{#each [{ value: 'default', label: m['admin.quota_default']({}), hint: m['admin.quota_default_description']({}) }, { value: 'custom', label: m['admin.quota_custom']({}), hint: m['admin.quota_custom_description']({}) }] as option (option.value)}
+							<label
+								class="flex gap-3 rounded-lg border p-3 transition-colors has-checked:border-primary has-checked:bg-primary/5"
+							>
+								<input
+									type="radio"
+									name="quota"
+									class="mt-1 accent-primary"
+									value={option.value}
+									bind:group={mode}
+								/>
+								<span>
+									<span class="block font-medium">{option.label}</span>
+									<span class="text-sm text-muted-foreground">{option.hint}</span>
+								</span>
+							</label>
+						{/each}
+					</div>
+					{#if mode === 'custom'}
+						<div class="flex gap-2">
+							<Input
+								type="number"
+								min="0.1"
+								step="0.1"
+								class="w-40"
+								aria-label={m['admin.quota_size']({})}
+								bind:value={size}
+							/>
+							<select
+								class="h-9 rounded-md border bg-background pr-8 pl-3 text-sm"
+								aria-label={m['admin.quota_unit']({})}
+								bind:value={unit}
+							>
+								<option value={MB}>MB</option>
+								<option value={GB}>GB</option>
+							</select>
+						</div>
+					{/if}
+					{#if error}
+						<p class="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
+					{/if}
+					<div class="flex justify-end gap-2">
+						<Button type="button" variant="ghost" onclick={() => (editing = null)}>
+							{m['admin.cancel']({})}
+						</Button>
+						<Button type="submit" disabled={saving}>{m['admin.save']({})}</Button>
+					</div>
+				</form>
+			{/if}
+		</Dialog.Content>
+	</Dialog.Portal>
+</Dialog.Root>
