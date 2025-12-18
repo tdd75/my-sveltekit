@@ -1,0 +1,155 @@
+<script lang="ts">
+	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
+	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
+	import { goto, replaceState } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { page } from '$app/state';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { PasswordInput } from '#lib/components/app/password-input/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import {
+		Card,
+		CardContent,
+		CardDescription,
+		CardFooter,
+		CardHeader,
+		CardTitle
+	} from '#lib/components/ui/card/index.js';
+	import { HttpError, authService, type LoginRequest } from '#lib/services/auth.js';
+	import { setSignupDraft } from '#lib/stores/signup-draft.js';
+	import { authStore } from '#lib/stores/auth.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
+	import GoogleButton from '#lib/components/app/google-button.svelte';
+
+	const hydrated = useHydrated();
+
+	let email = '';
+	let password = '';
+	let loading = false;
+	// Set by the Google sign-in redirect.
+	const googleError = page.url.searchParams.get('error');
+	let error =
+		googleError === 'google_unavailable'
+			? m['auth.google_unavailable']({})
+			: googleError === 'google_failed'
+				? m['auth.google_failed']({})
+				: '';
+	let notRegistered = false;
+
+	// Show the error once; a reload should not bring it back.
+	onMount(() => {
+		if (!googleError) return;
+		const url = new URL(page.url.href);
+		url.searchParams.delete('error');
+		replaceState(url, page.state);
+	});
+
+	function registerNow() {
+		setSignupDraft({ email, password });
+		goto('/auth/register');
+	}
+
+	async function handleSubmit() {
+		error = '';
+		notRegistered = false;
+		loading = true;
+
+		try {
+			const data: LoginRequest = { email, password };
+			await authService.login(data);
+			// Tokens are now in httpOnly cookies
+			authStore.setAuthenticated(true);
+			await goto('/', { invalidateAll: true });
+		} catch (err) {
+			error = err instanceof Error ? err.message : 'Login failed';
+			notRegistered = err instanceof HttpError && err.status === 404;
+		} finally {
+			loading = false;
+		}
+	}
+</script>
+
+<div class="flex flex-1 items-center justify-center px-4 py-12">
+	<Card class="w-full max-w-md">
+		<CardHeader class="space-y-1">
+			<CardTitle class="text-2xl font-bold">{m['login.title']({})}</CardTitle>
+			<CardDescription>{m['login.description']({})}</CardDescription>
+		</CardHeader>
+		<form
+			method="post"
+			onsubmit={(event) => {
+				event.preventDefault();
+				handleSubmit();
+			}}
+		>
+			<CardContent class="space-y-4 px-6 pb-4">
+				{#if error}
+					<div
+						class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-red-50 p-4 text-sm text-red-800"
+					>
+						<span>{error}</span>
+						{#if notRegistered}
+							<button
+								type="button"
+								class="font-medium whitespace-nowrap underline-offset-2 hover:underline"
+								onclick={registerNow}
+							>
+								{m['login.register_now']({})}
+							</button>
+						{/if}
+					</div>
+				{/if}
+				<div class="space-y-2">
+					<Label for="email">{m['login.email_label']({})}</Label>
+					<Input
+						id="email"
+						type="email"
+						name="username"
+						autocomplete="username"
+						bind:value={email}
+						required
+						disabled={loading}
+					/>
+				</div>
+				<div class="space-y-2">
+					<Label for="password">{m['login.password_label']({})}</Label>
+					<PasswordInput
+						id="password"
+						name="password"
+						autocomplete="current-password"
+						bind:value={password}
+						required
+						disabled={loading}
+					/>
+				</div>
+				<div class="flex justify-end">
+					<a
+						data-sveltekit-reload
+						href="/auth/forgot-password"
+						class="text-sm text-primary hover:underline"
+					>
+						{m['login.forgot_password']({})}
+					</a>
+				</div>
+			</CardContent>
+			<CardFooter class="flex flex-col space-y-4 px-6 pb-6">
+				<Button type="submit" class="w-full" disabled={loading || !hydrated.current}>
+					{loading ? m['login.button_loading']({}) : m['login.button_login']({})}
+				</Button>
+				<p class="text-center text-sm text-muted-foreground">
+					{m['login.no_account']({})}
+					<a
+						data-sveltekit-reload
+						href="/auth/register"
+						class="font-medium text-primary hover:underline"
+					>
+						{m['login.register_link']({})}
+					</a>
+				</p>
+				<GoogleButton />
+				<RecaptchaNotice />
+			</CardFooter>
+		</form>
+	</Card>
+</div>

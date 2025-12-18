@@ -1,0 +1,62 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { page } from '$app/state';
+	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
+	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
+	import Navigation from '#lib/components/app/navigation.svelte';
+	import UpdateBanner from '#lib/components/app/update-banner.svelte';
+	import { authStore } from '#lib/stores/auth.svelte.js';
+	import { USER_PROFILE_KEY } from '#lib/hooks/use-user-profile.svelte.js';
+	import type { UserProfile } from '#lib/services/auth.js';
+	import './layout.css';
+	import favicon from '#lib/assets/favicon.svg';
+
+	let { children, data } = $props();
+
+	const queryClient = new QueryClient({
+		defaultOptions: {
+			queries: {
+				retry: 1,
+				refetchOnWindowFocus: false
+			}
+		}
+	});
+
+	// set synchronously so SSR renders the signed-in UI; SSR is sync, so no cross-request leak
+	authStore.setAuthenticated(untrack(() => data.isAuthenticated));
+	seedUserProfile(untrack(() => data.user));
+
+	$effect(() => {
+		authStore.setAuthenticated(data.isAuthenticated);
+		seedUserProfile(data.user);
+	});
+
+	function seedUserProfile(user: UserProfile | null) {
+		if (user) {
+			queryClient.setQueryData(USER_PROFILE_KEY, user);
+		}
+	}
+</script>
+
+<svelte:head><link rel="icon" href={favicon} /></svelte:head>
+
+<QueryClientProvider client={queryClient}>
+	<div class="flex min-h-screen flex-col">
+		{#if !page.route.id?.startsWith('/admin')}
+			<Navigation />
+		{/if}
+
+		<main class="flex flex-1 flex-col">
+			{@render children()}
+		</main>
+	</div>
+	<UpdateBanner />
+</QueryClientProvider>
+
+<div style="display:none">
+	{#each locales as locale (locale)}
+		<a data-sveltekit-reload href={localizeHref(page.url.pathname, { locale })}>
+			{locale}
+		</a>
+	{/each}
+</div>
