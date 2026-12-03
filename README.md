@@ -61,7 +61,7 @@ Pages are server-rendered. During SSR the root layout fetches the signed-in user
 ## Testing
 
 Unit and component tests live in `tests/unit/`, mirroring the source layout.
-Playwright E2E tests live in `tests/e2e/` and call the real backend; API responses are not mocked.
+Playwright E2E tests live in `tests/e2e/` and call the real backend; API responses are not mocked. The passkey test uses Chromium's virtual authenticator, so `E2E_FE_URL` must be on the backend's `APP_URL` host (the WebAuthn relying party).
 There is no separate integration test suite.
 
 Start or deploy FE and BE separately before running E2E. Playwright only connects to

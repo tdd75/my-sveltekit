@@ -5,6 +5,7 @@
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import Navigation from '#lib/components/app/navigation.svelte';
 	import UpdateBanner from '#lib/components/app/update-banner.svelte';
+	import PasskeyPrompt from '#lib/components/app/passkey-prompt.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import { USER_PROFILE_KEY } from '#lib/hooks/use-user-profile.svelte.js';
 	import type { UserProfile } from '#lib/services/auth.js';
@@ -51,6 +52,7 @@
 		</main>
 	</div>
 	<UpdateBanner />
+	<PasskeyPrompt />
 </QueryClientProvider>
 
 <div style="display:none">

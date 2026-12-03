@@ -493,40 +493,40 @@
 	{#if count > 0}
 		<div class="mb-4 flex min-h-9 flex-wrap items-center gap-2 text-sm">
 			{#if selecting}
-				<label class="flex cursor-pointer items-center gap-2">
-					<input
-						type="checkbox"
-						class="size-4 accent-primary"
-						checked={selected.size === files.length}
-						indeterminate={selected.size < files.length}
-						onchange={toggleAll}
-					/>
-					{m['files.selected']({ count: selected.size })}
-				</label>
-				<Button
-					size="sm"
-					variant="outline"
-					onclick={downloadSelected}
-					disabled={zipProgress?.status === 'running'}
-				>
-					<Download class="size-4" />
-					{m['files.download']({})}
-				</Button>
-				{#if selectedFiles.length === 1}
-					<Button size="sm" variant="outline" onclick={() => copyLink(selectedFiles[0])}>
-						<Link2 class="size-4" />
-						{m['files.copy_link']({})}
+				<!-- On phones the selection actions get their own row under sort and view. -->
+				<div class="order-last flex w-full flex-wrap items-center gap-2 md:order-none md:w-auto">
+					<label class="flex cursor-pointer items-center gap-2">
+						<input
+							type="checkbox"
+							class="size-4 accent-primary"
+							checked={selected.size === files.length}
+							indeterminate={selected.size < files.length}
+							onchange={toggleAll}
+						/>
+						{m['files.selected']({ count: selected.size })}
+					</label>
+					<Button
+						size="sm"
+						variant="outline"
+						onclick={downloadSelected}
+						disabled={zipProgress?.status === 'running'}
+					>
+						<Download class="size-4" />
+						{m['files.download']({})}
 					</Button>
-				{/if}
-				<Button size="sm" variant="outline" onclick={() => remove([...selected])}>
-					<Trash2 class="size-4" />
-					{m['files.delete']({})}
-				</Button>
-				<Button size="sm" variant="ghost" onclick={() => selected.clear()}>
-					{m['files.clear_selection']({})}
-				</Button>
-			{:else}
-				<span class="text-muted-foreground">{m['files.hold_to_select']({})}</span>
+					<Button
+						size="sm"
+						variant="outline"
+						class="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive dark:border-destructive/40 dark:hover:bg-destructive/20"
+						onclick={() => remove([...selected])}
+					>
+						<Trash2 class="size-4" />
+						{m['files.delete']({})}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => selected.clear()}>
+						{m['files.clear_selection']({})}
+					</Button>
+				</div>
 			{/if}
 			<label class="relative ml-auto flex items-center">
 				<ArrowUpDown class="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
@@ -793,6 +793,7 @@
 								<Button
 									variant="ghost"
 									size="icon"
+									class="text-destructive hover:bg-destructive/10 hover:text-destructive"
 									aria-label={m['files.delete']({})}
 									onclick={() => remove([file.id])}
 								>

@@ -65,6 +65,7 @@
 		"vitest-browser-svelte": "^3.1.0"
 	},
 	"dependencies": {
+		"@simplewebauthn/browser": "13.3.0",
 		"@tanstack/svelte-query": "^6.4.7",
 		"libphonenumber-js": "^1.13.17"
 	},

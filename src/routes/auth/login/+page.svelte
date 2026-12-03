@@ -2,6 +2,8 @@
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
 	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
 	import { VerifyEmailCode } from '#lib/components/app/verify-email-code/index.js';
+	import { KeyRound } from '@lucide/svelte';
+	import { PasskeyCancelled, passkeySupported, signInWithPasskey } from '#lib/services/passkey.js';
 	import { goto, replaceState } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -51,6 +53,21 @@
 	function registerNow() {
 		setSignupDraft({ email, password });
 		goto('/auth/register');
+	}
+
+	async function passkeySignIn() {
+		error = '';
+		notRegistered = false;
+		loading = true;
+		try {
+			await signInWithPasskey();
+			authStore.setAuthenticated(true);
+			await goto('/', { invalidateAll: true });
+		} catch (err) {
+			if (!(err instanceof PasskeyCancelled)) error = (err as Error).message;
+		} finally {
+			loading = false;
+		}
 	}
 
 	async function handleSubmit() {
@@ -155,6 +172,18 @@
 						</a>
 					</p>
 					<GoogleButton />
+					{#if hydrated.current && passkeySupported()}
+						<Button
+							type="button"
+							variant="outline"
+							class="w-full"
+							disabled={loading}
+							onclick={passkeySignIn}
+						>
+							<KeyRound class="size-4" />
+							{m['passkey.sign_in']({})}
+						</Button>
+					{/if}
 					<RecaptchaNotice />
 				</CardFooter>
 			</form>

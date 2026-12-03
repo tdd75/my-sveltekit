@@ -66,6 +66,8 @@ export interface UserProfile {
 	avatar?: string | null;
 	role: string;
 	email_verified: boolean;
+	has_password?: boolean;
+	google_linked?: boolean;
 	created_at: string;
 	updated_at: string;
 }
@@ -87,7 +89,8 @@ export interface UpdateProfileRequest {
 }
 
 export interface ChangePasswordRequest {
-	old_password: string;
+	/** Left out when the account has no password yet. */
+	old_password?: string;
 	new_password: string;
 }
 

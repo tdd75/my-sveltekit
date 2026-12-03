@@ -5,13 +5,16 @@
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { authService } from '#lib/services/auth.js';
-	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
+	import { useInvalidateUserProfile, useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Eye, EyeOff } from '@lucide/svelte';
 
 	const hydrated = useHydrated();
 
 	const profile = useUserProfile();
+	const invalidateProfile = useInvalidateUserProfile();
+	// Accounts made by Google sign-in or the seed have no password to confirm.
+	const settingFirst = $derived(profile.data?.has_password === false);
 
 	let oldPassword = $state('');
 	let newPassword = $state('');
@@ -26,7 +29,7 @@
 	const passwordsMatch = $derived(newPassword === confirmPassword);
 	const isPasswordValid = $derived(newPassword.length >= 8);
 	const canSubmit = $derived(
-		oldPassword.length > 0 &&
+		(settingFirst || oldPassword.length > 0) &&
 			newPassword.length > 0 &&
 			confirmPassword.length > 0 &&
 			passwordsMatch &&
@@ -52,11 +55,14 @@
 
 		try {
 			await authService.changePassword({
-				old_password: oldPassword,
+				...(settingFirst ? {} : { old_password: oldPassword }),
 				new_password: newPassword
 			});
 
-			successMessage = m['change_password.success_message']({});
+			successMessage = settingFirst
+				? m['change_password.set_success']({})
+				: m['change_password.success_message']({});
+			invalidateProfile();
 
 			// Clear form
 			oldPassword = '';
@@ -72,8 +78,14 @@
 
 <div class="container mx-auto max-w-2xl px-4 py-12">
 	<div class="mb-8">
-		<h1 class="text-3xl font-bold">{m['change_password.title']({})}</h1>
-		<p class="mt-2 text-muted-foreground">{m['change_password.description']({})}</p>
+		<h1 class="text-3xl font-bold">
+			{settingFirst ? m['change_password.set_title']({}) : m['change_password.title']({})}
+		</h1>
+		<p class="mt-2 text-muted-foreground">
+			{settingFirst
+				? m['change_password.set_description']({})
+				: m['change_password.description']({})}
+		</p>
 	</div>
 
 	<Card>
@@ -107,32 +119,34 @@
 					</div>
 				{/if}
 
-				<div class="space-y-2">
-					<Label for="old-password">{m['change_password.old_password_label']({})}</Label>
-					<div class="relative">
-						<Input
-							id="old-password"
-							type={showOldPassword ? 'text' : 'password'}
-							autocomplete="current-password"
-							bind:value={oldPassword}
-							disabled={isLoading}
-							required
-							class="h-9 pr-10"
-						/>
-						<button
-							type="button"
-							onclick={() => (showOldPassword = !showOldPassword)}
-							class="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-							tabindex="-1"
-						>
-							{#if showOldPassword}
-								<EyeOff class="h-4 w-4" />
-							{:else}
-								<Eye class="h-4 w-4" />
-							{/if}
-						</button>
+				{#if !settingFirst}
+					<div class="space-y-2">
+						<Label for="old-password">{m['change_password.old_password_label']({})}</Label>
+						<div class="relative">
+							<Input
+								id="old-password"
+								type={showOldPassword ? 'text' : 'password'}
+								autocomplete="current-password"
+								bind:value={oldPassword}
+								disabled={isLoading}
+								required
+								class="h-9 pr-10"
+							/>
+							<button
+								type="button"
+								onclick={() => (showOldPassword = !showOldPassword)}
+								class="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+								tabindex="-1"
+							>
+								{#if showOldPassword}
+									<EyeOff class="h-4 w-4" />
+								{:else}
+									<Eye class="h-4 w-4" />
+								{/if}
+							</button>
+						</div>
 					</div>
-				</div>
+				{/if}
 
 				<div class="space-y-2">
 					<Label for="new-password">{m['change_password.new_password_label']({})}</Label>
@@ -202,7 +216,9 @@
 					<Button type="submit" disabled={!canSubmit || !hydrated.current} class="w-full">
 						{isLoading
 							? m['change_password.submitting_button']({})
-							: m['change_password.submit_button']({})}
+							: settingFirst
+								? m['change_password.set_button']({})
+								: m['change_password.submit_button']({})}
 					</Button>
 				</div>
 			</form>

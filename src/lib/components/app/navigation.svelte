@@ -4,10 +4,14 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { Dialog, DropdownMenu } from 'bits-ui';
 	import {
+		Check,
+		ChevronRight,
 		Folder,
+		Monitor,
+		Moon,
+		Sun,
 		House,
-		KeyRound,
-		Languages,
+		LockKeyhole,
 		LogOut,
 		Menu,
 		ShieldCheck,
@@ -17,24 +21,28 @@
 	} from '@lucide/svelte';
 	import { authService, isAdmin, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
-	import ThemeSwitcher from '#lib/components/app/theme-switcher.svelte';
+	import { themeStore, type ThemeMode } from '#lib/stores/theme.svelte.js';
+	import { MediaQuery } from 'svelte/reactivity';
+	import LanguageSwitcher from '#lib/components/app/language-switcher.svelte';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { locales, getLocale, setLocale } from '#lib/paraglide/runtime.js';
 
 	let currentPath = $derived(page.url.pathname);
-	let currentLocale = $derived(getLocale());
 
 	const userProfileQuery = useUserProfile();
 	const userProfile = $derived<UserProfile | null>(
 		authStore.isAuthenticated && userProfileQuery.data ? userProfileQuery.data : null
 	);
 
-	function handleLocaleChange(locale: 'en' | 'vi') {
-		setLocale(locale);
-		window.location.reload();
-	}
+	// No room beside the menu on phones, so the Appearance submenu opens below it.
+	const narrow = new MediaQuery('max-width: 767px');
+
+	const themeModes: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
+		{ value: 'light', label: m['nav.theme_light']({}), icon: Sun },
+		{ value: 'dark', label: m['nav.theme_dark']({}), icon: Moon },
+		{ value: 'system', label: m['nav.theme_system']({}), icon: Monitor }
+	];
 
 	const navLinks = $derived([
 		{ href: '/', label: m['nav.home']({}), icon: House },
@@ -111,22 +119,7 @@
 		</div>
 
 		<div class="flex items-center gap-2 md:gap-4">
-			<ThemeSwitcher class="hidden md:flex" />
-
-			<!-- Language Switcher -->
-			<div class="hidden h-9 items-center space-x-1 rounded-md border bg-muted/50 p-1 md:flex">
-				{#each locales as locale (locale)}
-					<button
-						onclick={() => handleLocaleChange(locale)}
-						class="rounded px-2 py-1.25 text-xs font-medium uppercase transition-colors hover:bg-background"
-						class:bg-background={currentLocale === locale}
-						class:text-foreground={currentLocale === locale}
-						class:text-muted-foreground={currentLocale !== locale}
-					>
-						{locale}
-					</button>
-				{/each}
-			</div>
+			<LanguageSwitcher />
 
 			{#if isAuthenticated}
 				<div class="relative inline-block">
@@ -151,7 +144,7 @@
 							{/snippet}
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content
-							class="z-50 min-w-64 rounded-md border bg-popover p-0 text-popover-foreground shadow-md outline-none"
+							class="z-50 w-64 max-w-[calc(100vw-2rem)] rounded-md border bg-popover p-0 text-popover-foreground shadow-md outline-none"
 							sideOffset={5}
 							align="end"
 						>
@@ -159,13 +152,15 @@
 								<div class="border-b px-4 py-3">
 									<div class="flex items-center gap-3">
 										<UserAvatar profile={userProfile} class="h-10 w-10 text-sm font-semibold" />
-										<div class="flex flex-col overflow-hidden">
-											<p class="truncate text-sm font-medium">
+										<div class="flex min-w-0 flex-1 flex-col">
+											<p class="truncate text-sm font-medium" title={getDisplayName(userProfile)}>
 												{getDisplayName(userProfile)}
 											</p>
-											<p class="truncate text-xs text-muted-foreground">
-												{userProfile.email}
-											</p>
+											{#if getDisplayName(userProfile) !== userProfile.email}
+												<p class="truncate text-xs text-muted-foreground" title={userProfile.email}>
+													{userProfile.email}
+												</p>
+											{/if}
 										</div>
 									</div>
 								</div>
@@ -182,9 +177,49 @@
 									class="relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
 									onclick={() => goto('/user/change-password')}
 								>
-									<KeyRound class="h-4 w-4" />
-									{m['nav.change_password']({})}
+									<LockKeyhole class="h-4 w-4" />
+									{userProfile?.has_password === false
+										? m['profile.set_password']({})
+										: m['nav.change_password']({})}
 								</DropdownMenu.Item>
+							</div>
+							<div class="border-t p-1">
+								<DropdownMenu.Sub>
+									<DropdownMenu.SubTrigger
+										class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent"
+									>
+										<SunMoon class="h-4 w-4" />
+										<span class="flex-1">{m['nav.theme']({})}</span>
+										<ChevronRight class="h-4 w-4 text-muted-foreground" />
+									</DropdownMenu.SubTrigger>
+									<DropdownMenu.SubContent
+										class="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+										side={narrow.current ? 'bottom' : 'left'}
+										align="end"
+										sideOffset={4}
+										collisionPadding={8}
+									>
+										<DropdownMenu.RadioGroup
+											value={themeStore.mode}
+											onValueChange={(mode) => themeStore.setMode(mode as ThemeMode)}
+										>
+											{#each themeModes as mode (mode.value)}
+												{@const Icon = mode.icon}
+												<DropdownMenu.RadioItem
+													value={mode.value}
+													closeOnSelect={false}
+													class="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+												>
+													{#snippet children({ checked })}
+														<Icon class="h-4 w-4" />
+														<span class="flex-1">{mode.label}</span>
+														{#if checked}<Check class="h-4 w-4" />{/if}
+													{/snippet}
+												</DropdownMenu.RadioItem>
+											{/each}
+										</DropdownMenu.RadioGroup>
+									</DropdownMenu.SubContent>
+								</DropdownMenu.Sub>
 							</div>
 							<div class="border-t p-1">
 								<DropdownMenu.Item
@@ -246,34 +281,6 @@
 					{@render drawerLink(link)}
 				{/each}
 			</nav>
-			<div class="space-y-3 border-t p-3">
-				<div class="flex items-center justify-between gap-3 px-3">
-					<span class="flex items-center gap-3 text-sm font-medium">
-						<SunMoon class="size-5" />
-						{m['nav.theme']({})}
-					</span>
-					<ThemeSwitcher />
-				</div>
-				<div class="flex items-center justify-between gap-3 px-3">
-					<span class="flex items-center gap-3 text-sm font-medium">
-						<Languages class="size-5" />
-						{m['nav.language']({})}
-					</span>
-					<div class="flex h-9 items-center gap-1 rounded-md border bg-muted/50 p-1">
-						{#each locales as locale (locale)}
-							<button
-								onclick={() => handleLocaleChange(locale)}
-								class="rounded px-2.5 py-1 text-xs font-medium uppercase transition-colors hover:bg-background"
-								class:bg-background={currentLocale === locale}
-								class:text-foreground={currentLocale === locale}
-								class:text-muted-foreground={currentLocale !== locale}
-							>
-								{locale}
-							</button>
-						{/each}
-					</div>
-				</div>
-			</div>
 			{#if adminLink}
 				<nav class="flex flex-col gap-1 border-t p-3">
 					{@render drawerLink(adminLink)}

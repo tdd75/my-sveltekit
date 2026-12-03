@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { BadgeCheck } from '@lucide/svelte';
+	import { BadgeCheck, LockKeyhole } from '@lucide/svelte';
 	import {
 		Card,
 		CardContent,
@@ -9,6 +9,8 @@
 		CardTitle
 	} from '#lib/components/ui/card/index.js';
 	import { AvatarUploader } from '#lib/components/app/avatar-uploader/index.js';
+	import { PasskeyList } from '#lib/components/app/passkey-list/index.js';
+	import LinkedAccounts from '#lib/components/app/linked-accounts.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PhoneInput } from '#lib/components/app/phone-input/index.js';
@@ -151,6 +153,17 @@
 			</CardContent>
 		</Card>
 	{:else if profile}
+		{#if profile.has_password === false}
+			<div
+				class="mb-6 flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center"
+				role="status"
+			>
+				<LockKeyhole class="hidden size-5 shrink-0 text-amber-600 sm:block dark:text-amber-400" />
+				<p class="flex-1 text-sm">{m['profile.no_password']({})}</p>
+				<Button size="sm" href="/user/change-password">{m['profile.set_password']({})}</Button>
+			</div>
+		{/if}
+
 		{#if successMessage}
 			<div class="mb-6 rounded-lg bg-green-50 p-4 text-sm text-green-800">
 				{successMessage}
@@ -214,6 +227,10 @@
 					</div>
 				</CardContent>
 			</Card>
+
+			<LinkedAccounts />
+
+			<PasskeyList />
 		</div>
 	{/if}
 </div>
