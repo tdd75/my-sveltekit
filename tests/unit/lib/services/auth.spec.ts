@@ -79,6 +79,38 @@ describe('authService', { concurrent: false }, () => {
 		expect(fetchMock.mock.calls[0][1]?.credentials).toBe('include');
 	});
 
+	it('shares one refresh between requests that hit 401 together', async () => {
+		let calls = 0;
+		const fetchMock = vi.fn<typeof fetch>((url) => {
+			calls += 1;
+			if (String(url).includes('refresh-token')) {
+				return Promise.resolve(new Response(null, { status: 204 }));
+			}
+			return Promise.resolve(new Response(null, { status: calls <= 2 ? 401 : 200 }));
+		});
+		vi.stubGlobal('fetch', fetchMock);
+
+		await Promise.all([
+			authService.authenticatedFetch('/api/v1/user/profile/'),
+			authService.authenticatedFetch('/api/v1/file/')
+		]);
+
+		const refreshes = fetchMock.mock.calls.filter(([url]) => String(url).includes('refresh'));
+		expect(refreshes).toHaveLength(1);
+	});
+
+	it('stays signed in when the refresh fails with a server error', async () => {
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(new Response(null, { status: 401 }))
+			.mockResolvedValueOnce(new Response(null, { status: 502 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await expect(authService.authenticatedFetch('/api/v1/user/profile/')).rejects.toThrow();
+
+		expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/v1/auth/logout/');
+	});
+
 	it('returns false when the auth check request fails', async () => {
 		vi.spyOn(authService, 'authenticatedFetch').mockRejectedValue(new Error('network error'));
 

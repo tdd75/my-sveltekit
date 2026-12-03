@@ -212,24 +212,29 @@ class AuthService {
 		}
 	}
 
-	// Refresh access token using refresh token from cookie
-	async refreshAccessToken(): Promise<void> {
+	private refreshing: Promise<void> | null = null;
+	private loggingOut = false;
+
+	// Requests that hit 401 together share one refresh call.
+	refreshAccessToken(): Promise<void> {
+		this.refreshing ??= this.requestRefresh().finally(() => (this.refreshing = null));
+		return this.refreshing;
+	}
+
+	private async requestRefresh(): Promise<void> {
 		const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh-token/`, {
 			method: 'POST',
 			headers: withApiHeaders({ 'Content-Type': 'application/json' }),
-			credentials: 'include', // Send cookies including refresh token
+			credentials: 'include',
 			body: JSON.stringify({})
 		});
-
-		if (!response.ok) {
-			// If refresh fails, logout
-			await this.logout();
-			throw new Error('Failed to refresh token');
-		}
+		if (!response.ok) throw new HttpError('Failed to refresh token', response.status);
 	}
 
 	// Logout - clear cookies on backend
 	async logout(): Promise<void> {
+		if (this.loggingOut) return;
+		this.loggingOut = true;
 		try {
 			await fetch(`${API_BASE_URL}/api/v1/auth/logout/`, {
 				method: 'POST',
@@ -313,18 +318,15 @@ class AuthService {
 		// First attempt with current cookies
 		let response = await fetch(url, fetchOptions);
 
-		// If unauthorized, try to refresh token and retry
 		if (response.status === 401) {
 			try {
 				await this.refreshAccessToken();
-
-				// Retry with refreshed cookie
-				response = await fetch(url, fetchOptions);
 			} catch (error) {
-				// If refresh fails, redirect to login
-				await this.logout();
+				// Only a rejected session signs out; a network or server error (e.g. mid-deploy) doesn't.
+				if (error instanceof HttpError && error.status < 500) await this.logout();
 				throw error;
 			}
+			response = await fetch(url, fetchOptions);
 		}
 
 		return response;

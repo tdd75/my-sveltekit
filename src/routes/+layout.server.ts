@@ -1,6 +1,5 @@
 import type { UserProfile } from '#lib/services/auth.js';
-
-const INTERNAL_API_URL = process.env.INTERNAL_API_URL || 'http://localhost:8000';
+import { INTERNAL_API_URL } from '#lib/server/session.js';
 
 export const load = async ({ locals, cookies, request }) => {
 	return {

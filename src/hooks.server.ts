@@ -1,6 +1,7 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { sequence } from '@sveltejs/kit/hooks';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
+import { refreshSession } from '#lib/server/session.js';
 
 const handleParaglide: Handle = ({ event, resolve }) =>
 	paraglideMiddleware(event.request, ({ request, locale }) => {
@@ -12,15 +13,15 @@ const handleParaglide: Handle = ({ event, resolve }) =>
 		);
 	});
 
-// Check for auth token in cookies
 const handleAuth: Handle = async ({ event, resolve }) => {
-	// Check if access_token OR refresh_token cookie exists
-	const accessToken = event.cookies.get('access_token');
-	const refreshToken = event.cookies.get('refresh_token');
+	const forwarded: Record<string, string> = { 'x-forwarded-for': event.getClientAddress() };
+	const userAgent = event.request.headers.get('user-agent');
+	if (userAgent) forwarded['user-agent'] = userAgent;
+	await refreshSession(event.cookies, forwarded);
 
-	// User is authenticated if they have either token
-	// If only refresh_token exists, client will auto-refresh on first API call
-	event.locals.isAuthenticated = !!(accessToken || refreshToken);
+	event.locals.isAuthenticated = !!(
+		event.cookies.get('access_token') || event.cookies.get('refresh_token')
+	);
 
 	return resolve(event);
 };

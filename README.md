@@ -56,7 +56,7 @@ ORIGIN=https://example.com docker compose -f docker-compose.prod.yml up -d --bui
 
 The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make ci`, `make test-e2e`, `make commit-amend`, `make docker-prod`). `make ci` runs the GitHub CI steps on a clean copy of `HEAD` without `.env`; the husky pre-push hook runs it.
 
-Pages are server-rendered. During SSR the root layout fetches the signed-in user's profile from `INTERNAL_API_URL` (default `http://localhost:8000`; `http://api:8000` in `docker-compose.prod.yml`), so the first HTML already shows the signed-in navigation. If that call fails, the client loads the profile itself.
+Pages are server-rendered. During SSR the root layout fetches the signed-in user's profile from `INTERNAL_API_URL` (default `http://localhost:8000`; `http://api:8000` in `docker-compose.prod.yml`), so the first HTML already shows the signed-in navigation. If that call fails, the client loads the profile itself. When only the refresh token cookie is left (the access cookie expires after 30 minutes), `hooks.server.ts` refreshes the session before rendering so guarded pages don't bounce to the login page. In the browser, requests that hit `401` together share a single refresh, and only a refresh the API rejects signs the user out; network or `5xx` errors (e.g. during a deploy) don't.
 
 ## Testing
 

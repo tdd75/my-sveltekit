@@ -1,18 +1,14 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate } from '$app/navigation';
 	import { Dialog } from 'bits-ui';
-	import { ArrowLeft, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from '@lucide/svelte';
-	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
-	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
-	import { authService } from '#lib/services/auth.js';
-	import { authStore } from '#lib/stores/auth.svelte.js';
-	import ThemeSwitcher from '#lib/components/app/theme-switcher.svelte';
+	import { ArrowLeft, LayoutDashboard, Menu, ShieldCheck, Users, X } from '@lucide/svelte';
+	import LanguageSwitcher from '#lib/components/app/language-switcher.svelte';
+	import UserMenu from '#lib/components/app/user-menu.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	let { children } = $props();
 
-	const me = useUserProfile();
 	const links = [
 		{ href: '/admin', label: m['admin.overview']({}), icon: LayoutDashboard },
 		{ href: '/admin/users', label: m['admin.users_title']({}), icon: Users }
@@ -24,12 +20,6 @@
 	function isActive(href: string) {
 		const path = page.url.pathname.replace(/\/$/, '');
 		return href === '/admin' ? path === '/admin' : path.startsWith(href);
-	}
-
-	async function logout() {
-		await authService.logout();
-		authStore.setAuthenticated(false);
-		await goto('/auth/login', { invalidateAll: true });
 	}
 </script>
 
@@ -52,7 +42,7 @@
 			</a>
 		{/each}
 	</nav>
-	<div class="flex flex-col gap-1 border-t p-3">
+	<div class="border-t p-3">
 		<a
 			href="/"
 			class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
@@ -60,13 +50,6 @@
 			<ArrowLeft class="size-4" />
 			{m['admin.back_to_app']({})}
 		</a>
-		<button
-			class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
-			onclick={logout}
-		>
-			<LogOut class="size-4" />
-			{m['nav.logout']({})}
-		</button>
 	</div>
 {/snippet}
 
@@ -85,13 +68,9 @@
 				<Menu class="size-5" />
 			</button>
 			<span class="font-semibold md:hidden">{m['admin.panel']({})}</span>
-			<div class="ml-auto flex items-center gap-3">
-				<ThemeSwitcher />
-				{#if me.data}
-					<a href="/user/profile" class="rounded-full" aria-label={m['nav.profile']({})}>
-						<UserAvatar profile={me.data} class="size-9 text-sm" />
-					</a>
-				{/if}
+			<div class="ml-auto flex items-center gap-2 md:gap-4">
+				<LanguageSwitcher />
+				<UserMenu />
 			</div>
 		</header>
 		<main class="flex-1">
