@@ -2,7 +2,9 @@ import { defineConfig } from '@playwright/test';
 import { e2eEnabled, frontendURL } from './tests/e2e/config';
 
 if (!e2eEnabled) {
-	console.log('Skipping E2E: configure both E2E_FE_URL and E2E_BE_URL to run these tests.');
+	console.log(
+		'Skipping E2E: configure E2E_FE_URL, E2E_BE_URL and E2E_MAIL_URL to run these tests.'
+	);
 }
 
 export default defineConfig({

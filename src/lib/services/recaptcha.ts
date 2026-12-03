@@ -11,7 +11,7 @@ declare global {
 	}
 }
 
-export type RecaptchaAction = 'login' | 'register' | 'forgot_password';
+export type RecaptchaAction = 'login' | 'register' | 'forgot_password' | 'resend_verification';
 
 // A slow Google must not leave the submit button spinning forever.
 const TOKEN_TIMEOUT_MS = 10_000;

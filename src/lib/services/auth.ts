@@ -74,9 +74,8 @@ export function isAdmin(profile: { role?: string } | null | undefined): boolean 
 	return profile?.role?.toLowerCase() === 'admin';
 }
 
-// Admins skip email verification for file storage.
 export function canStoreFiles(profile: UserProfile | null | undefined): boolean {
-	return !!profile && (isAdmin(profile) || profile.email_verified);
+	return !!profile?.email_verified;
 }
 
 export interface UpdateProfileRequest {
@@ -152,27 +151,34 @@ class AuthService {
 		}
 	}
 
-	async sendVerificationEmail(): Promise<void> {
-		const response = await this.authenticatedFetch(
-			`${API_BASE_URL}/api/v1/user/profile/verify-email/`,
-			{ method: 'POST' }
-		);
-		if (!response.ok) {
-			const error = await response.json().catch(() => ({}));
-			throw new Error(error.message || m['verify.failed']({}));
-		}
-	}
-
-	async verifyEmail(token: string): Promise<void> {
-		const response = await fetch(`${API_BASE_URL}/api/v1/auth/verify-email/`, {
+	/** Confirms the emailed sign-up code; `signed_in` is false when it was already confirmed. */
+	async verifyEmailCode(data: { email: string; code: string }): Promise<{ signed_in: boolean }> {
+		const response = await fetch(`${API_BASE_URL}/api/v1/auth/verify-email-code/`, {
 			method: 'POST',
 			headers: withApiHeaders({ 'Content-Type': 'application/json' }),
 			credentials: 'include',
-			body: JSON.stringify({ token })
+			body: JSON.stringify(data)
 		});
 		if (!response.ok) {
 			const error = await response.json().catch(() => ({}));
-			throw new Error(error.message || m['verify.failed']({}));
+			throw new Error(error.message || m['verify_code.error_generic']({}));
+		}
+		return response.json();
+	}
+
+	async resendVerification(email: string): Promise<void> {
+		const response = await fetch(`${API_BASE_URL}/api/v1/auth/resend-verification/`, {
+			method: 'POST',
+			headers: await withRecaptcha(
+				withApiHeaders({ 'Content-Type': 'application/json' }),
+				'resend_verification'
+			),
+			credentials: 'include',
+			body: JSON.stringify({ email })
+		});
+		if (!response.ok) {
+			const error = await response.json().catch(() => ({}));
+			throw new Error(error.message || m['verify_code.error_generic']({}));
 		}
 	}
 

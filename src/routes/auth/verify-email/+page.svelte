@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { CircleCheck, CircleX, LoaderCircle } from '@lucide/svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,7 +16,16 @@
 
 	onMount(async () => {
 		try {
-			await authService.verifyEmail(page.url.searchParams.get('token') ?? '');
+			const params = page.url.searchParams;
+			const { signed_in } = await authService.verifyEmailCode({
+				email: params.get('email') ?? '',
+				code: params.get('code') ?? ''
+			});
+			if (signed_in) {
+				authStore.setAuthenticated(true);
+				await goto('/', { invalidateAll: true });
+				return;
+			}
 			status = 'success';
 			invalidateProfile();
 		} catch (err) {

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import { BadgeCheck } from '@lucide/svelte';
 	import {
 		Card,
@@ -116,50 +116,7 @@
 
 		updateProfileMutation.mutate(updates);
 	}
-
-	let sending = $state(false);
-	let sentTo = $state('');
-	let sendError = $state('');
-	let cooldown = $state(0);
-	let cooldownTimer: ReturnType<typeof setInterval> | undefined;
-
-	async function sendVerification() {
-		if (!profile) return;
-		sending = true;
-		sendError = '';
-		try {
-			await authService.sendVerificationEmail();
-			sentTo = profile.email;
-			cooldown = 60;
-			clearInterval(cooldownTimer);
-			cooldownTimer = setInterval(() => {
-				cooldown -= 1;
-				if (cooldown <= 0) clearInterval(cooldownTimer);
-			}, 1000);
-		} catch (err) {
-			sendError = err instanceof Error ? err.message : String(err);
-		} finally {
-			sending = false;
-		}
-	}
-
-	// Picks up a verification done from the email in another tab.
-	function onVisible() {
-		if (document.visibilityState !== 'visible' || !profile || profile.email_verified) return;
-		authService
-			.getUserProfile()
-			.then((fresh) => {
-				if (!fresh.email_verified) return;
-				profile = fresh;
-				setUserProfile(fresh);
-			})
-			.catch(() => {});
-	}
-
-	onDestroy(() => clearInterval(cooldownTimer));
 </script>
-
-<svelte:document onvisibilitychange={onVisible} />
 
 <div class="container mx-auto max-w-4xl px-4 py-12">
 	<div class="mb-8 flex items-center justify-between">
@@ -236,24 +193,9 @@
 											<BadgeCheck class="size-4" />
 											{m['verify.badge']({})}
 										</span>
-									{:else}
-										<Button
-											size="sm"
-											variant="outline"
-											class="h-7 px-2.5 text-xs"
-											disabled={sending || cooldown > 0}
-											onclick={sendVerification}
-										>
-											{cooldown > 0 ? `${cooldown}s` : m['verify.send']({})}
-										</Button>
 									{/if}
 								</div>
 							</div>
-							{#if !profile.email_verified && (sentTo || sendError)}
-								<p class="text-xs {sendError ? 'text-destructive' : 'text-muted-foreground'}">
-									{sendError || m['verify.sent']({ email: sentTo })}
-								</p>
-							{/if}
 						</div>
 						<div class="space-y-2">
 							<Label for="phone">{m['profile.phone_label']({})}</Label>

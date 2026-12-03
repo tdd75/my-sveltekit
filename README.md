@@ -68,15 +68,15 @@ Start or deploy FE and BE separately before running E2E. Playwright only connect
 running services; it does not build, start, or stop either service. Install Chromium once
 with `pnpm exec playwright install chromium`.
 
-| Variable       | Required value | Purpose                                                 |
-| -------------- | -------------- | ------------------------------------------------------- |
-| `E2E_FE_URL`   | Frontend URL   | Frontend to test                                        |
-| `E2E_BE_URL`   | Backend URL    | Backend for real requests and test account setup        |
-| `E2E_MAIL_URL` | Mailpit URL    | Optional; reads emailed codes (`http://localhost:8025`) |
+| Variable       | Required value | Purpose                                                                   |
+| -------------- | -------------- | ------------------------------------------------------------------------- |
+| `E2E_FE_URL`   | Frontend URL   | Frontend to test                                                          |
+| `E2E_BE_URL`   | Backend URL    | Backend for real requests and test account setup                          |
+| `E2E_MAIL_URL` | Mailpit URL    | Reads confirmation codes, links and reset codes (`http://localhost:8025`) |
 
-Set both variables in the shell, `.env.test`, or `.env`; shell values take priority. There
-are no fallback URLs. If either value is missing or blank, E2E logs a skip message and exits
-successfully without contacting services. When both are set, the suite checks both services
+Set all three variables in the shell, `.env.test`, or `.env`; shell values take priority. There
+are no fallback URLs. If any value is missing or blank, E2E logs a skip message and exits
+successfully without contacting services. When all are set, the suite checks the frontend and backend
 and fails if either is unavailable. URLs can point to local, dev, or test environments.
 
 The running frontend must already reach the same backend as `E2E_BE_URL` (in dev, through
@@ -91,20 +91,18 @@ CI runs type checks, lint, unit/component tests, and a build. E2E is currently r
 manually from the local machine against the configured FE and BE URLs.
 
 The suite covers real registration, login/logout, profile persistence, and password changes,
-plus browser navigation and validation. The full forgot-password flow (email code → new password →
-signed in) runs only with `E2E_MAIL_URL`, and the backend must send its mail to that Mailpit
-(the backend `.env.example` defaults do). The target backend must also leave `RECAPTCHA_SECRET_KEY`
-empty, because test accounts are created straight through the API.
+plus browser navigation and validation. Accounts must confirm their email before signing in, so every run reads the confirmation code or link
+from Mailpit; the backend must send its mail there (the backend `.env.example` defaults do). The
+target backend must also leave `RECAPTCHA_SECRET_KEY` empty, because test accounts are created
+straight through the API.
 
 ```sh
 pnpm test:unit
 pnpm test:e2e
 # Test a running dev/test environment
-E2E_FE_URL=https://app.test.example.com E2E_BE_URL=https://api.test.example.com pnpm test:e2e
+E2E_FE_URL=https://app.test.example.com E2E_BE_URL=https://api.test.example.com E2E_MAIL_URL=http://localhost:8025 pnpm test:e2e
 # Run only the browser smoke tests
 pnpm test:e2e:smoke
-# Include the emailed-code reset flow
-E2E_MAIL_URL=http://localhost:8025 pnpm test:e2e
 ```
 
 `pnpm test` runs unit tests first, then E2E if unit tests pass.

@@ -14,12 +14,17 @@ export function newUser() {
 	};
 }
 
+/** Registers a user and confirms its email with the emailed code, without signing in. */
 export async function createUser(playwright: PlaywrightWorkerArgs['playwright']) {
 	const user = newUser();
 	const api = await playwright.request.newContext({ baseURL: apiURL });
 	try {
 		const response = await api.post('/api/v1/auth/register/', { data: user });
 		await expect(response).toBeOK();
+		const code = await readEmailCode(user.email, 'Confirm your email');
+		await expect(
+			await api.post('/api/v1/auth/verify-email-code/', { data: { email: user.email, code } })
+		).toBeOK();
 	} finally {
 		await api.dispose();
 	}
@@ -46,10 +51,10 @@ export async function logout(page: Page) {
 	await expect(page).toHaveURL(/\/auth\/login$/);
 }
 
-/** Waits for the newest email to `to` with `subject` in Mailpit and returns its 6-digit code. */
-export async function readEmailCode(to: string, subject: string): Promise<string> {
+/** Waits for the newest email to `to` with `subject` in Mailpit and returns what `pattern` captures. */
+async function readEmail(to: string, subject: string, pattern: RegExp): Promise<string> {
 	const query = encodeURIComponent(`to:"${to}" subject:"${subject}"`);
-	let code = '';
+	let found = '';
 	await expect
 		.poll(
 			async () => {
@@ -57,11 +62,20 @@ export async function readEmailCode(to: string, subject: string): Promise<string
 				const [latest] = (await search.json()).messages ?? [];
 				if (!latest) return '';
 				const message = await (await fetch(`${mailURL}/api/v1/message/${latest.ID}`)).json();
-				code = `${message.Text}`.match(/\b\d{6}\b/)?.[0] ?? '';
-				return code;
+				found = `${message.Text}`.match(pattern)?.[1] ?? '';
+				return found;
 			},
 			{ timeout: 15_000 }
 		)
 		.not.toBe('');
-	return code;
+	return found;
+}
+
+export function readEmailCode(to: string, subject: string): Promise<string> {
+	return readEmail(to, subject, /\b(\d{6})\b/);
+}
+
+/** Returns the path of the emailed confirmation link. */
+export function readVerifyLink(to: string): Promise<string> {
+	return readEmail(to, 'Confirm your email', /(\/auth\/verify-email\?[^\s)\]]+)/);
 }

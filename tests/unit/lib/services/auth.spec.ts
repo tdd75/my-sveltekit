@@ -89,7 +89,7 @@ describe('authService', { concurrent: false }, () => {
 describe('canStoreFiles', () => {
 	const base = { id: 1, email: 'a@b.c', created_at: '', updated_at: '' };
 
-	it('needs a verified email unless admin', () => {
+	it('needs a verified email, even for admins', () => {
 		expect(canStoreFiles({ ...base, role: 'user', email_verified: false } as UserProfile)).toBe(
 			false
 		);
@@ -97,21 +97,36 @@ describe('canStoreFiles', () => {
 			true
 		);
 		expect(canStoreFiles({ ...base, role: 'admin', email_verified: false } as UserProfile)).toBe(
-			true
+			false
 		);
 	});
 });
 
-describe('verifyEmail', () => {
+describe('verifyEmailCode', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('posts the token', async () => {
-		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+	it('posts the email and code and reports whether it signed in', async () => {
+		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ signed_in: true }));
 		vi.stubGlobal('fetch', fetchMock);
 
-		await authService.verifyEmail('abc');
-		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/auth/verify-email/');
-		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ token: 'abc' }));
+		const data = { email: 'x@y.z', code: '123456' };
+		expect(await authService.verifyEmailCode(data)).toEqual({ signed_in: true });
+		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/auth/verify-email-code/');
+		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify(data));
+	});
+
+	it('surfaces the backend message for a wrong code', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi
+				.fn<typeof fetch>()
+				.mockResolvedValue(jsonResponse({ message: 'bad code' }, { status: 400 }))
+		);
+
+		const error = await authService
+			.verifyEmailCode({ email: 'x@y.z', code: '000000' })
+			.catch((e) => e);
+		expect(error.message).toBe('bad code');
 	});
 });
 
