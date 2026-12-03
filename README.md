@@ -54,7 +54,7 @@ ORIGIN=https://example.com docker compose -f docker-compose.prod.yml up -d --bui
 
 `ORIGIN` must be the public URL; you can also put it in a `.env` file next to the compose file. `PUBLIC_RECAPTCHA_SITE_KEY` (declared in `src/env.ts`, read at runtime) turns on invisible reCAPTCHA v3 for login, register and forgot password; leave it empty to disable. `make docker-prod` runs the same steps.
 
-The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make test-e2e`, `make commit-amend`, `make docker-prod`).
+The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make ci`, `make test-e2e`, `make commit-amend`, `make docker-prod`). `make ci` runs the GitHub CI steps on a clean copy of `HEAD` without `.env`; the husky pre-push hook runs it.
 
 Pages are server-rendered. During SSR the root layout fetches the signed-in user's profile from `INTERNAL_API_URL` (default `http://localhost:8000`; `http://api:8000` in `docker-compose.prod.yml`), so the first HTML already shows the signed-in navigation. If that call fails, the client loads the profile itself.
 

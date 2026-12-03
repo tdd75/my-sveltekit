@@ -56,6 +56,16 @@ format:
 test:
 	pnpm test:unit
 
+# Same steps as GitHub CI, on a clean copy of HEAD without .env.
+.PHONY: ci
+CI_DIR := $(or $(TMPDIR),/tmp)/my-sveltekit-ci
+
+ci:
+	rm -rf $(CI_DIR) && mkdir -p $(CI_DIR)
+	git archive HEAD | tar -x -C $(CI_DIR)
+	cd $(CI_DIR) && env -i HOME="$(HOME)" PATH="$(PATH)" CI=true \
+		sh -c 'pnpm install --frozen-lockfile --prefer-offline && pnpm check && pnpm lint && pnpm test:unit && pnpm build'
+
 .PHONY: test-e2e
 test-e2e:
 	pnpm test:e2e
