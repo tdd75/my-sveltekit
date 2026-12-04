@@ -52,9 +52,9 @@ docker network create web 2>/dev/null || true
 ORIGIN=https://example.com docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-`ORIGIN` must be the public URL; you can also put it in a `.env` file next to the compose file. `PUBLIC_RECAPTCHA_SITE_KEY` (declared in `src/env.ts`, read at runtime) turns on invisible reCAPTCHA v3 for login, register and forgot password; leave it empty to disable. `make docker-prod` runs the same steps.
+`ORIGIN` must be the public URL; you can also put it in a `.env` file next to the compose file. `PUBLIC_RECAPTCHA_SITE_KEY` (declared in `src/env.ts`, read at runtime) turns on invisible reCAPTCHA v3 for login, register and forgot password; leave it empty to disable. `make docker-prod` runs the same steps. For later releases use `make deploy`: it builds the image while the old container keeps serving, starts a new container next to it with `scripts/rollout.sh`, waits for its healthcheck and only then stops the old one gracefully, so there is no downtime.
 
-The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make ci`, `make test-e2e`, `make commit-amend`, `make docker-prod`). `make ci` runs the GitHub CI steps on a clean copy of `HEAD` without `.env`; the husky pre-push hook runs it.
+The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make ci`, `make test-e2e`, `make commit-amend`, `make docker-prod`, `make deploy`). `make ci` runs the GitHub CI steps on a clean copy of `HEAD` without `.env`; the husky pre-push hook runs it.
 
 Pages are server-rendered. During SSR the root layout fetches the signed-in user's profile from `INTERNAL_API_URL` (default `http://localhost:8000`; `http://api:8000` in `docker-compose.prod.yml`), so the first HTML already shows the signed-in navigation. If that call fails, the client loads the profile itself. When only the refresh token cookie is left (the access cookie expires after 30 minutes), `hooks.server.ts` refreshes the session before rendering so guarded pages don't bounce to the login page. In the browser, requests that hit `401` together share a single refresh, and only a refresh the API rejects signs the user out; network or `5xx` errors (e.g. during a deploy) don't.
 

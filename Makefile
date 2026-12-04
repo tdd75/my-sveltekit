@@ -78,6 +78,13 @@ commit-amend:
 # Docker
 # ------------------------------------------------------------------------------
 
+# Zero-downtime release: build, then swap the container once the new one is healthy.
+.PHONY: deploy
+deploy:
+	docker network create web 2>/dev/null || true
+	docker compose -f docker-compose.prod.yml build frontend
+	scripts/rollout.sh frontend -f docker-compose.prod.yml
+
 .PHONY: docker-prod
 docker-prod:
 	docker network create web 2>/dev/null || true

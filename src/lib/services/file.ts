@@ -7,6 +7,7 @@ import { uploadService } from './upload';
 export interface StoredFile {
 	id: number;
 	name: string;
+	folder_id?: number | null;
 	content_type: string;
 	size: number;
 	created_at: string;
@@ -17,7 +18,19 @@ export interface StoredFile {
 }
 
 /** `-` prefix sorts descending. */
+/** How an upload treats a file with the same name in its folder. */
+export type ConflictPolicy = 'replace' | 'keep_both';
+
 export type FileOrder = '-created_at' | 'created_at' | 'name' | '-name' | '-size' | 'size';
+
+export interface Folder {
+	id: number;
+	name: string;
+	parent_id: number | null;
+	created_at: string;
+	/** Ancestors from the top level down, ending with the folder; only on `folderService.get`. */
+	path?: { id: number; name: string }[];
+}
 
 export interface FileList {
 	items: StoredFile[];
@@ -43,19 +56,57 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 export const fileService = {
-	async list(page = 1, pageSize = 20, orderBy: FileOrder = '-created_at'): Promise<FileList> {
+	async list(
+		page = 1,
+		pageSize = 20,
+		orderBy: FileOrder = '-created_at',
+		name = '',
+		folderId: number | null = null
+	): Promise<FileList> {
+		const params = new URLSearchParams({
+			page: String(page),
+			page_size: String(pageSize),
+			order_by: orderBy
+		});
+		if (name.trim()) params.set('name', name.trim());
+		else if (folderId !== null) params.set('folder_id', String(folderId));
+		return json(await apiClient.get(`/api/v1/file/?${params}`));
+	},
+
+	async upload(
+		file: File,
+		onProgress?: (percent: number) => void,
+		folderId: number | null = null,
+		onConflict: ConflictPolicy = 'keep_both'
+	): Promise<StoredFile> {
+		const uploadId = await uploadService.uploadFile(file, 'file', onProgress);
 		return json(
-			await apiClient.get(
-				`/api/v1/file/?page=${page}&page_size=${pageSize}&order_by=${encodeURIComponent(orderBy)}`
-			)
+			await apiClient.post('/api/v1/file/', {
+				body: JSON.stringify({ upload_id: uploadId, folder_id: folderId, on_conflict: onConflict })
+			})
 		);
 	},
 
-	async upload(file: File, onProgress?: (percent: number) => void): Promise<StoredFile> {
-		const uploadId = await uploadService.uploadFile(file, 'file', onProgress);
-		return json(
-			await apiClient.post('/api/v1/file/', { body: JSON.stringify({ upload_id: uploadId }) })
+	/** Which of `names` already exist in the folder. */
+	async conflicts(folderId: number | null, names: string[]): Promise<string[]> {
+		const result = await json<{ names: string[] }>(
+			await apiClient.post('/api/v1/file/conflicts/', {
+				body: JSON.stringify({ folder_id: folderId, names })
+			})
 		);
+		return result.names;
+	},
+
+	async rename(id: number, name: string): Promise<StoredFile> {
+		return json(await apiClient.patch(`/api/v1/file/${id}/`, { body: JSON.stringify({ name }) }));
+	},
+
+	/** Moves files and folders into `targetId`, or to the top level when it is null. */
+	async move(fileIds: number[], folderIds: number[], targetId: number | null): Promise<void> {
+		const response = await apiClient.post('/api/v1/file/move/', {
+			body: JSON.stringify({ file_ids: fileIds, folder_ids: folderIds, target_id: targetId })
+		});
+		if (!response.ok) await json(response);
 	},
 
 	async downloadUrl(id: number): Promise<string> {
@@ -65,7 +116,7 @@ export const fileService = {
 
 	async remove(id: number): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/file/${id}/`);
-		if (!response.ok) throw new Error(m['files.error_failed']({}));
+		if (!response.ok) await json(response);
 	},
 
 	/** Turns on the public link and returns its token. */
@@ -83,10 +134,12 @@ export const fileService = {
 		return `${API_BASE_URL || window.location.origin}/api/v1/share/${token}/`;
 	},
 
-	/** Starts a background zip of the given files and returns its task id. */
-	async exportZip(ids: number[]): Promise<string> {
+	/** Starts a background zip of the given files and folders and returns its task id. */
+	async exportZip(ids: number[], folderIds: number[] = []): Promise<string> {
 		const { task_id } = await json<{ task_id: string }>(
-			await apiClient.post('/api/v1/file/export/', { body: JSON.stringify({ ids }) })
+			await apiClient.post('/api/v1/file/export/', {
+				body: JSON.stringify({ ids, folder_ids: folderIds })
+			})
 		);
 		return task_id;
 	},
@@ -101,5 +154,37 @@ export const fileService = {
 			if (message.data.status !== 'running') socket.close();
 		};
 		return () => socket.close();
+	}
+};
+
+export const folderService = {
+	/** Subfolders of `parentId` (the top level when null), or every folder matching `name`. */
+	async list(parentId: number | null, name = ''): Promise<Folder[]> {
+		const params = new URLSearchParams();
+		if (name.trim()) params.set('name', name.trim());
+		else if (parentId !== null) params.set('parent_id', String(parentId));
+		const list = await json<{ items: Folder[] }>(await apiClient.get(`/api/v1/folder/?${params}`));
+		return list.items;
+	},
+
+	async get(id: number): Promise<Folder> {
+		return json(await apiClient.get(`/api/v1/folder/${id}/`));
+	},
+
+	async create(name: string, parentId: number | null): Promise<Folder> {
+		return json(
+			await apiClient.post('/api/v1/folder/', {
+				body: JSON.stringify({ name, parent_id: parentId })
+			})
+		);
+	},
+
+	async rename(id: number, name: string): Promise<Folder> {
+		return json(await apiClient.patch(`/api/v1/folder/${id}/`, { body: JSON.stringify({ name }) }));
+	},
+
+	async remove(id: number): Promise<void> {
+		const response = await apiClient.delete(`/api/v1/folder/${id}/`);
+		if (!response.ok) await json(response);
 	}
 };

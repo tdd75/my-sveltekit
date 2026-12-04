@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fileService } from '#lib/services/file.js';
+import { fileService, folderService } from '#lib/services/file.js';
 
 vi.mock('#lib/paraglide/runtime.js', () => ({
 	getLocale: () => 'en'
@@ -33,17 +33,24 @@ describe('fileService', { concurrent: false }, () => {
 		vi.stubGlobal('fetch', fetchMock);
 
 		expect(await fileService.exportZip([1, 2])).toBe('abc');
-		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ ids: [1, 2] }));
+		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ ids: [1, 2], folder_ids: [] }));
 	});
 
 	it('lists files in the chosen order', async () => {
 		const fetchMock = vi
 			.fn<typeof fetch>()
-			.mockResolvedValue(new Response(JSON.stringify({ items: [], count: 0 }), { status: 200 }));
+			.mockImplementation(async () => Response.json({ items: [], count: 0 }));
 		vi.stubGlobal('fetch', fetchMock);
 
 		await fileService.list(1, 20, '-size');
 		expect(String(fetchMock.mock.calls[0][0])).toContain('order_by=-size');
+		expect(String(fetchMock.mock.calls[0][0])).not.toContain('name=');
+
+		await fileService.list(2, 20, 'name', ' báo cáo ');
+		expect(String(fetchMock.mock.calls[1][0])).toContain('page=2');
+		expect(new URL(String(fetchMock.mock.calls[1][0]), 'http://x').searchParams.get('name')).toBe(
+			'báo cáo'
+		);
 	});
 
 	it('shares a file and builds its public link', async () => {
@@ -72,5 +79,33 @@ describe('fileService', { concurrent: false }, () => {
 		expect(socket.url).toBe('ws://localhost/ws/v1/task/abc/');
 		expect(onProgress).toHaveBeenCalledTimes(2);
 		expect(socket.closed).toBe(true);
+	});
+
+	it('moves items and lists a folder', async () => {
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockImplementation(async () => Response.json({ items: [], count: 0 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await fileService.move([1], [2], null);
+		await fileService.list(1, 20, 'name', '', 7);
+		await folderService.list(7);
+
+		const [move, files, folders] = fetchMock.mock.calls;
+		expect(String(move[0])).toContain('/api/v1/file/move/');
+		expect(move[1]?.body).toBe(JSON.stringify({ file_ids: [1], folder_ids: [2], target_id: null }));
+		expect(String(files[0])).toContain('folder_id=7');
+		expect(String(folders[0])).toContain('/api/v1/folder/?parent_id=7');
+	});
+
+	it('asks which names already exist in a folder', async () => {
+		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ names: ['a.txt'] }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		expect(await fileService.conflicts(3, ['a.txt', 'b.txt'])).toEqual(['a.txt']);
+		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/file/conflicts/');
+		expect(fetchMock.mock.calls[0][1]?.body).toBe(
+			JSON.stringify({ folder_id: 3, names: ['a.txt', 'b.txt'] })
+		);
 	});
 });

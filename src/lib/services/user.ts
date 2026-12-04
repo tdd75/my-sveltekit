@@ -13,6 +13,10 @@ export interface ManagedUser {
 	avatar?: string | null;
 	role: string;
 	email_verified?: boolean;
+	active?: boolean;
+	has_password?: boolean;
+	google_linked?: boolean;
+	storage_quota_bytes?: number | null;
 	created_at?: string | null;
 	updated_at?: string | null;
 	storage?: UserStorage;
@@ -46,12 +50,15 @@ export interface UserQuery {
 	orderBy?: string;
 }
 
-export interface UserInput {
+export interface UserInfo {
 	email?: string;
-	password?: string;
 	first_name?: string | null;
 	last_name?: string | null;
 	phone?: string | null;
+}
+
+export interface UserInput extends UserInfo {
+	password?: string;
 	role?: Role;
 }
 
@@ -61,6 +68,10 @@ async function json<T>(response: Response): Promise<T> {
 		throw new Error(error.message || m['admin.error_failed']({}));
 	}
 	return response.json();
+}
+
+async function put(id: number, action: string, body: unknown): Promise<ManagedUser> {
+	return json(await apiClient.put(`/api/v1/user/${id}/${action}/`, { body: JSON.stringify(body) }));
 }
 
 export const userService = {
@@ -79,12 +90,38 @@ export const userService = {
 		return json(await apiClient.post('/api/v1/user/', { body: JSON.stringify(input) }));
 	},
 
-	async update(id: number, input: UserInput): Promise<ManagedUser> {
+	async update(id: number, input: UserInfo): Promise<ManagedUser> {
 		return json(await apiClient.patch(`/api/v1/user/${id}/`, { body: JSON.stringify(input) }));
 	},
 
 	async remove(id: number): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/user/${id}/`);
+		if (!response.ok) await json(response);
+	},
+
+	setPassword(id: number, password: string): Promise<ManagedUser> {
+		return put(id, 'password', { password });
+	},
+
+	setActive(id: number, active: boolean): Promise<ManagedUser> {
+		return put(id, 'status', { active });
+	},
+
+	setEmailVerified(id: number, verified: boolean): Promise<ManagedUser> {
+		return put(id, 'email-verification', { verified });
+	},
+
+	setRole(id: number, role: Role): Promise<ManagedUser> {
+		return put(id, 'role', { role });
+	},
+
+	/** `null` falls back to the default quota. */
+	setQuota(id: number, quotaBytes: number | null): Promise<ManagedUser> {
+		return put(id, 'quota', { quota_bytes: quotaBytes });
+	},
+
+	async revokeSessions(id: number): Promise<void> {
+		const response = await apiClient.delete(`/api/v1/user/${id}/sessions/`);
 		if (!response.ok) await json(response);
 	},
 

@@ -116,7 +116,7 @@
 				<DropdownMenu.SubContent
 					class="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
 					side={narrow.current ? 'bottom' : 'left'}
-					align="end"
+					align={narrow.current ? 'end' : 'start'}
 					sideOffset={4}
 					collisionPadding={8}
 				>

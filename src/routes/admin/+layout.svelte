@@ -2,7 +2,15 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { Dialog } from 'bits-ui';
-	import { ArrowLeft, LayoutDashboard, Menu, ShieldCheck, Users, X } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		HardDrive,
+		LayoutDashboard,
+		Menu,
+		ShieldCheck,
+		Users,
+		X
+	} from '@lucide/svelte';
 	import LanguageSwitcher from '#lib/components/app/language-switcher.svelte';
 	import UserMenu from '#lib/components/app/user-menu.svelte';
 	import * as m from '#lib/paraglide/messages.js';
@@ -11,7 +19,9 @@
 
 	const links = [
 		{ href: '/admin', label: m['admin.overview']({}), icon: LayoutDashboard },
-		{ href: '/admin/users', label: m['admin.users_title']({}), icon: Users }
+		{ href: '/admin/users', label: m['admin.users_title']({}), icon: Users },
+		{ href: '/admin/roles', label: m['admin.roles_title']({}), icon: ShieldCheck },
+		{ href: '/admin/storage', label: m['admin.storage_title']({}), icon: HardDrive }
 	];
 
 	let menuOpen = $state(false);
