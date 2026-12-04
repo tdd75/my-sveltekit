@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -29,9 +30,7 @@
 	import {
 		ArrowUpDown,
 		BookOpen,
-		Check,
 		CheckCircle2,
-		Copy,
 		ChevronRight,
 		Download,
 		Eye,
@@ -48,14 +47,13 @@
 		Link2Off,
 		List,
 		ListFilter,
+		LoaderCircle,
 		MailWarning,
 		MoreVertical,
 		Pencil,
 		Plus,
-		RefreshCw,
 		RotateCw,
 		Search,
-		SkipForward,
 		Trash2,
 		Upload,
 		X
@@ -640,11 +638,23 @@
 
 	// Uploading
 
+	// Counts drops and picks still being read or checked, before their uploads show up.
+	let preparing = $state(0);
+
+	async function prepare(work: () => Promise<void>) {
+		preparing += 1;
+		try {
+			await work();
+		} finally {
+			preparing -= 1;
+		}
+	}
+
 	function handleFiles(event: Event) {
 		const chosen = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
 		fileInput.value = '';
 		error = '';
-		uploadBatch(chosen.map((file) => ({ file, target: folderId })));
+		prepare(() => uploadBatch(chosen.map((file) => ({ file, target: folderId }))));
 	}
 
 	// Set while the "file already exists" dialog waits for an answer.
@@ -653,7 +663,10 @@
 		resolve: (choice: ConflictChoice | null) => void;
 	} | null>(null);
 
+	let showAllConflicts = $state(false);
+
 	function askConflict(names: string[]) {
+		showAllConflicts = false;
 		return new Promise<ConflictChoice | null>((resolve) => (conflict = { names, resolve }));
 	}
 
@@ -694,11 +707,13 @@
 		const chosen = Array.from((event.currentTarget as HTMLInputElement).files ?? []);
 		folderInput.value = '';
 		error = '';
-		uploadTree(
-			chosen.map((file) => ({
-				file,
-				dirs: (file.webkitRelativePath || file.name).split('/').slice(0, -1)
-			}))
+		prepare(() =>
+			uploadTree(
+				chosen.map((file) => ({
+					file,
+					dirs: (file.webkitRelativePath || file.name).split('/').slice(0, -1)
+				}))
+			)
 		);
 	}
 
@@ -769,12 +784,14 @@
 			(item) => item.kind === 'file'
 		);
 		const roots = items.map((item) => item.webkitGetAsEntry?.() ?? item.getAsFile());
-		const tree: TreeFile[] = [];
-		for (const root of roots) {
-			if (root instanceof File) tree.push({ file: root, dirs: [] });
-			else if (root) await walk(root, [], tree);
-		}
-		uploadTree(tree);
+		await prepare(async () => {
+			const tree: TreeFile[] = [];
+			for (const root of roots) {
+				if (root instanceof File) tree.push({ file: root, dirs: [] });
+				else if (root) await walk(root, [], tree);
+			}
+			await uploadTree(tree);
+		});
 	}
 
 	async function walk(entry: FileSystemEntry, dirs: string[], out: TreeFile[]) {
@@ -1131,6 +1148,8 @@
 	});
 </script>
 
+<PageTitle parts={[path.at(-1)?.name, m['files.title']({})]} />
+
 <!-- Stop the browser from opening files dropped outside the list. -->
 <svelte:window
 	onkeydown={onKeydown}
@@ -1138,10 +1157,6 @@
 	ondragover={(event) => hasFiles(event) && event.preventDefault()}
 	ondrop={(event) => hasFiles(event) && event.preventDefault()}
 />
-
-<svelte:head>
-	<title>{path.at(-1)?.name ?? m['files.title']({})}</title>
-</svelte:head>
 
 {#snippet progressBar(percent: number, failed = false)}
 	<div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -1164,16 +1179,6 @@
 	>
 		<MoreVertical class="size-4" />
 	</button>
-{/snippet}
-
-{#snippet selectedMark(entry: Entry)}
-	{#if selected.has(entry.key)}
-		<span
-			class="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"
-		>
-			<Check class="size-3.5" />
-		</span>
-	{/if}
 {/snippet}
 
 <!-- Clicks and right-clicks on empty space; the keyboard has its own shortcuts. -->
@@ -1278,7 +1283,7 @@
 		<label class="relative flex items-center sm:ml-auto">
 			<ArrowUpDown class="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
 			<select
-				class="h-9 w-9 appearance-none rounded-md border bg-background pl-8 text-sm text-transparent sm:w-auto sm:appearance-auto sm:pr-8 sm:text-foreground"
+				class="h-9 w-9 rounded-md border bg-background pl-8 text-sm text-transparent max-sm:bg-none sm:w-auto sm:pr-8 sm:text-foreground"
 				aria-label={m['files.sort']({})}
 				title={m['files.sort']({})}
 				value={order}
@@ -1542,7 +1547,6 @@
 							<span class="line-clamp-2 min-w-0 flex-1 break-words sm:truncate" title={entry.name}>
 								{entry.name}
 							</span>
-							{@render selectedMark(entry)}
 							{@render moreButton(entry)}
 						</div>
 					{/if}
@@ -1613,9 +1617,6 @@
 								></video>
 							{:else}
 								<Icon class="size-10 text-muted-foreground" />
-							{/if}
-							{#if active}
-								<span class="absolute top-2 left-2">{@render selectedMark(entry)}</span>
 							{/if}
 						</span>
 						<span class="order-3 truncate px-3 pb-2 text-xs text-muted-foreground">
@@ -1699,7 +1700,6 @@
 											: `${formatBytes(entry.file.size)} · ${formatDate(entry.file.created_at)}`}
 									</span>
 								</span>
-								{@render selectedMark(entry)}
 							</span>
 							<span class="hidden text-muted-foreground sm:block">
 								{formatDate(
@@ -1802,45 +1802,58 @@
 		>
 			{#if conflict}
 				{@const names = conflict.names}
+				<Dialog.Close
+					class="absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground"
+					aria-label={m['files.cancel']({})}
+				>
+					<X class="size-4" />
+				</Dialog.Close>
 				<Dialog.Title class="text-lg font-semibold">
 					{m['files.conflict_title']({ count: names.length })}
 				</Dialog.Title>
 				<Dialog.Description class="mt-2 text-sm text-muted-foreground">
 					{m['files.conflict_description']({ count: names.length })}
 				</Dialog.Description>
-				<ul class="mt-3 max-h-28 overflow-y-auto rounded-md border bg-muted/40 px-3 py-2 text-sm">
-					{#each names.slice(0, 20) as name, index (index)}
-						<li class="truncate">{name}</li>
+				<ul class="mt-3 max-h-48 overflow-y-auto rounded-md border bg-muted/40 px-3 py-2 text-sm">
+					{#each showAllConflicts ? names : names.slice(0, 20) as name, index (index)}
+						<li class="truncate" title={name}>{name}</li>
 					{/each}
-					{#if names.length > 20}
-						<li class="text-muted-foreground">
-							{m['files.conflict_more']({ count: names.length - 20 })}
+					{#if !showAllConflicts && names.length > 20}
+						<li>
+							<button
+								class="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+								onclick={() => (showAllConflicts = true)}
+							>
+								{m['files.conflict_more']({ count: names.length - 20 })}
+							</button>
 						</li>
 					{/if}
 				</ul>
-				<div class="mt-4 grid gap-2">
-					{#each [{ choice: 'replace', icon: RefreshCw, label: m['files.conflict_replace']({}), hint: m['files.conflict_replace_hint']({}) }, { choice: 'keep_both', icon: Copy, label: m['files.conflict_keep_both']({}), hint: m['files.conflict_keep_both_hint']({}) }, { choice: 'skip', icon: SkipForward, label: m['files.conflict_skip']({}), hint: m['files.conflict_skip_hint']({}) }] as option (option.choice)}
-						<button
-							class="flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-							onclick={() => answerConflict(option.choice as ConflictChoice)}
-						>
-							<option.icon class="size-5 shrink-0 text-muted-foreground" />
-							<span class="min-w-0">
-								<span class="block text-sm font-medium">{option.label}</span>
-								<span class="block text-xs text-muted-foreground">{option.hint}</span>
-							</span>
-						</button>
-					{/each}
-				</div>
-				<div class="mt-4 flex justify-end">
-					<Button variant="ghost" onclick={() => answerConflict(null)}>
-						{m['files.cancel']({})}
+				<div class="mt-5 grid grid-cols-3 gap-2">
+					<Button onclick={() => answerConflict('replace')}>
+						{m['files.conflict_replace']({})}
+					</Button>
+					<Button variant="outline" onclick={() => answerConflict('keep_both')}>
+						{m['files.conflict_keep_both']({})}
+					</Button>
+					<Button variant="outline" onclick={() => answerConflict('skip')}>
+						{m['files.conflict_skip']({})}
 					</Button>
 				</div>
 			{/if}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>
+
+{#if preparing > 0 && !conflict}
+	<div
+		class="fixed bottom-24 left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg sm:bottom-6"
+		role="status"
+	>
+		<LoaderCircle class="size-4 animate-spin text-muted-foreground" />
+		{m['files.preparing']({})}
+	</div>
+{/if}
 
 {#if pending.length > 0}
 	<div

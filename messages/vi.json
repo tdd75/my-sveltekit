@@ -134,14 +134,11 @@
 	"files.show_failed": "Chỉ hiện tệp lỗi",
 	"files.retry_failed": "Tải lại tất cả tệp lỗi",
 	"files.conflict_title": "{count} mục đã tồn tại",
-	"files.conflict_description": "Vị trí đích đã có tệp trùng tên. Bạn muốn xử lý thế nào?",
+	"files.conflict_description": "Vị trí đích đã có tệp trùng tên.",
 	"files.conflict_more": "và {count} tệp khác",
 	"files.conflict_replace": "Thay thế",
-	"files.conflict_replace_hint": "Ghi đè lên tệp hiện có",
 	"files.conflict_keep_both": "Giữ cả hai",
-	"files.conflict_keep_both_hint": "Tải lên với tên mới, ví dụ báo cáo (1).pdf",
 	"files.conflict_skip": "Bỏ qua",
-	"files.conflict_skip_hint": "Không tải lên các tệp này",
 	"files.retry_upload": "Tải lên lại",
 	"files.drop_here": "Thả tệp hoặc thư mục để tải lên",
 	"files.usage": "Đã dùng {used} / {quota}",
@@ -355,5 +352,7 @@
 	"change_password.set_button": "Đặt mật khẩu",
 	"change_password.set_success": "Đã đặt mật khẩu. Giờ bạn có thể đăng nhập bằng email và mật khẩu.",
 	"profile.no_password": "Bạn chưa đặt mật khẩu. Hãy đặt mật khẩu để có thể đăng nhập bằng email.",
-	"profile.set_password": "Đặt mật khẩu"
+	"profile.set_password": "Đặt mật khẩu",
+	"files.preparing": "Đang chuẩn bị tệp…",
+	"verify.title": "Xác minh email"
 }

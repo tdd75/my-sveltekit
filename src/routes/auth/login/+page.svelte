@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
 	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
 	import { VerifyEmailCode } from '#lib/components/app/verify-email-code/index.js';
@@ -90,6 +91,8 @@
 		}
 	}
 </script>
+
+<PageTitle parts={[m['login.title']({})]} />
 
 <div class="flex flex-1 items-center justify-center px-4 py-12">
 	{#if pendingEmail}

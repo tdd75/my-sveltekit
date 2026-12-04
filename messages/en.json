@@ -134,14 +134,11 @@
 	"files.show_failed": "Show failed only",
 	"files.retry_failed": "Retry all failed",
 	"files.conflict_title": "{count} items already exist",
-	"files.conflict_description": "The destination already has files with these names. What should happen?",
+	"files.conflict_description": "The destination already has files with these names.",
 	"files.conflict_more": "and {count} more",
 	"files.conflict_replace": "Replace",
-	"files.conflict_replace_hint": "Overwrite the existing files",
 	"files.conflict_keep_both": "Keep both",
-	"files.conflict_keep_both_hint": "Upload with a new name, e.g. report (1).pdf",
 	"files.conflict_skip": "Skip",
-	"files.conflict_skip_hint": "Don't upload these files",
 	"files.retry_upload": "Retry upload",
 	"files.drop_here": "Drop files or folders to upload",
 	"files.usage": "{used} of {quota} used",
@@ -355,5 +352,7 @@
 	"change_password.set_button": "Set password",
 	"change_password.set_success": "Password set. You can now sign in with your email and password.",
 	"profile.no_password": "You haven't set a password yet. Set one so you can also sign in with your email.",
-	"profile.set_password": "Set password"
+	"profile.set_password": "Set password",
+	"files.preparing": "Preparing files…",
+	"verify.title": "Verify email"
 }

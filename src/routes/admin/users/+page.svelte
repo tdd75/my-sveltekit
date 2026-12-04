@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import type { Snippet } from 'svelte';
 	import { Dialog } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -221,6 +222,8 @@
 		muted: 'bg-muted text-muted-foreground'
 	};
 </script>
+
+<PageTitle parts={[m['admin.users_title']({}), m['admin.panel']({})]} />
 
 {#snippet badge(text: string, tone: keyof typeof tones)}
 	<span class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium {tones[tone]}">

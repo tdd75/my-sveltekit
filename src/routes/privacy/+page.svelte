@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 
 	const sections = [
@@ -9,9 +10,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>{m['privacy.title']({})}</title>
-</svelte:head>
+<PageTitle parts={[m['privacy.title']({})]} />
 
 <div class="container mx-auto max-w-3xl space-y-6 px-4 py-12">
 	<h1 class="text-3xl font-bold">{m['privacy.title']({})}</h1>

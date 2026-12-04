@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
 	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
 	import { goto } from '$app/navigation';
@@ -134,6 +135,8 @@
 		notice = '';
 	}
 </script>
+
+<PageTitle parts={[m['forgot_password.title']({})]} />
 
 <div class="flex min-h-screen items-center justify-center px-4 py-12">
 	<Card class="w-full max-w-md">

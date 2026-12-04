@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
@@ -75,6 +76,8 @@
 		}
 	}
 </script>
+
+<PageTitle parts={[m['change_password.title']({})]} />
 
 <div class="container mx-auto max-w-2xl px-4 py-12">
 	<div class="mb-8">

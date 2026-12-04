@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -34,6 +35,8 @@
 		}
 	});
 </script>
+
+<PageTitle parts={[m['verify.title']({})]} />
 
 <div class="flex flex-1 items-center justify-center px-4 py-12">
 	<Card class="w-full max-w-md">

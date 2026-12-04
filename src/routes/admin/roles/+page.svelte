@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { isAdmin } from '#lib/services/auth.js';
@@ -29,6 +30,8 @@
 		}
 	}
 </script>
+
+<PageTitle parts={[m['admin.roles_title']({}), m['admin.panel']({})]} />
 
 {#snippet head()}
 	<span>{m['admin.user']({})}</span>

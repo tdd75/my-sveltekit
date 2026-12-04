@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { Dialog } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -52,6 +53,8 @@
 		}
 	}
 </script>
+
+<PageTitle parts={[m['admin.storage_title']({}), m['admin.panel']({})]} />
 
 {#snippet head()}
 	<span>{m['admin.user']({})}</span>

@@ -50,6 +50,12 @@ Use Tailwind CSS utilities and the existing shadcn-style component primitives. K
 
 Interactive controls should be accessible by role or label. New form fields should have labels connected to inputs with `for`/`id` so Playwright and assistive technology can find them reliably. Keep disabled states, loading states, and API error states visible in the UI.
 
+Every page (`+page.svelte`, `+error.svelte`) sets its document title with `PageTitle` from `#lib/components/app/page-title.svelte`, never a hand-written `<svelte:head><title>`. Pass the localized parts from most to least specific; the component skips empty parts and appends `APP_NAME` (`#lib/index.ts`), joined by `·`:
+
+- top-level pages: `<PageTitle parts={[m['files.title']({})]} />` gives `Files · Antaru`; the home page uses `<PageTitle />` for `Antaru`.
+- pages inside a section add the section after the page: `Users · Admin panel · Antaru`.
+- pages showing a named item put it first: `Music · Files · Antaru` for a folder.
+
 ## Internationalization
 
 Source translations live in `messages/en.json` and `messages/vi.json`. Generated Paraglide files live in `src/lib/paraglide/` and should not be edited manually.

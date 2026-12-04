@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { onMount } from 'svelte';
 	import { BadgeCheck, LockKeyhole } from '@lucide/svelte';
 	import {
@@ -119,6 +120,8 @@
 		updateProfileMutation.mutate(updates);
 	}
 </script>
+
+<PageTitle parts={[m['profile.title']({})]} />
 
 <div class="container mx-auto max-w-4xl px-4 py-12">
 	<div class="mb-8 flex items-center justify-between">

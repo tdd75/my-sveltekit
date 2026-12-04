@@ -1,4 +1,6 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
+	import { APP_NAME } from '#lib/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -6,8 +8,10 @@
 	const isAuthenticated = $derived(authStore.isAuthenticated);
 </script>
 
+<PageTitle />
+
 <div class="container mx-auto max-w-2xl px-4 py-16">
-	<h1 class="text-3xl font-semibold">Antaru</h1>
+	<h1 class="text-3xl font-semibold">{APP_NAME}</h1>
 	<p class="mt-3 text-muted-foreground">{m['home.description']({})}</p>
 
 	<ul class="mt-6 list-disc space-y-1 pl-5 text-sm">

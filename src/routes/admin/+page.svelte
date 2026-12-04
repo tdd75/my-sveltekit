@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { onMount } from 'svelte';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { userService, type AdminStats } from '#lib/services/user.js';
@@ -38,6 +39,8 @@
 			: []
 	);
 </script>
+
+<PageTitle parts={[m['admin.overview']({}), m['admin.panel']({})]} />
 
 <div class="mx-auto max-w-5xl px-4 py-8">
 	<h1 class="flex items-center gap-2 text-3xl font-bold">
