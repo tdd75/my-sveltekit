@@ -3,7 +3,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { Selection } from '#lib/selection.svelte.js';
 	import { Dialog } from 'bits-ui';
 	import { formatBytes } from '#lib/utils.js';
 	import { canStoreFiles } from '#lib/services/auth.js';
@@ -18,6 +18,7 @@
 	import { MoveDialog } from '#lib/components/app/move-dialog/index.js';
 	import { SelectionBar, SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
 	import SortHeader from '#lib/components/app/sort-header.svelte';
+	import { DataTable, type Column } from '#lib/components/app/data-table/index.js';
 	import {
 		fileService,
 		folderService,
@@ -30,7 +31,6 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
-		ArrowUpDown,
 		BookOpen,
 		CheckCircle2,
 		ChevronRight,
@@ -104,22 +104,15 @@
 	let quotaBytes = $state<number | null>(null);
 	let pending = $state<PendingUpload[]>([]);
 	let onlyFailed = $state(false);
-	const selected = new SvelteSet<string>();
+	const selected = new Selection<string>();
 	let view = $state<View>('grid');
 	let order = $state<FileOrder>('-created_at');
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-	const orders: [FileOrder, () => string][] = [
-		['-created_at', () => m['files.sort_newest']({})],
-		['created_at', () => m['files.sort_oldest']({})],
-		['name', () => m['files.sort_name_asc']({})],
-		['-name', () => m['files.sort_name_desc']({})],
-		['-size', () => m['files.sort_largest']({})],
-		['size', () => m['files.sort_smallest']({})]
-	];
 	let error = $state('');
 	let zipProgress = $state<TaskProgress | null>(null);
 	let previewing = $state<StoredFile | null>(null);
+	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 	let previewText = $state<string | null>(null);
 	let stopWatching: (() => void) | undefined;
 	let fileInput: HTMLInputElement;
@@ -151,6 +144,8 @@
 		if (order === '-name') return list.sort((a, b) => byName(b, a));
 		if (order === 'created_at') return list.sort((a, b) => a.id - b.id);
 		if (order === '-created_at') return list.sort((a, b) => b.id - a.id);
+		if (order === 'size') return list.sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
+		if (order === '-size') return list.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
 		return list.sort(byName);
 	});
 	const entries = $derived<Entry[]>([
@@ -206,6 +201,38 @@
 		} finally {
 			if (id === loadId) loading = false;
 		}
+	}
+
+	let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+	let refreshId = 0;
+
+	/** Re-fetches what is on screen after a change, keeping how many files were loaded. */
+	function refresh() {
+		clearTimeout(refreshTimer);
+		refreshTimer = setTimeout(async () => {
+			const id = loadId;
+			const run = ++refreshId;
+			try {
+				const size = Math.max(1, Math.ceil(files.length / pageSize)) * pageSize;
+				const [list, dirs] = await Promise.all([
+					fileService.list(1, size, order, query, folderId),
+					folderService.list(folderId, query)
+				]);
+				if (id !== loadId || run !== refreshId) return;
+				files = list.items;
+				folders = dirs;
+				count = list.count;
+				usedBytes = list.used_bytes;
+				quotaBytes = list.quota_bytes;
+				const keys = new Set([
+					...dirs.map((d) => `d${d.id}`),
+					...list.items.map((f) => `f${f.id}`)
+				]);
+				for (const key of selected) if (!keys.has(key)) selected.delete(key);
+			} catch (err) {
+				if (id === loadId) error = message(err);
+			}
+		}, 200);
 	}
 
 	async function loadPath(id: number | null) {
@@ -283,6 +310,27 @@
 
 	const setSortOrder = (next: string) => setOrder(next as FileOrder);
 
+	const columns: Column<Entry>[] = [
+		{ label: m['files.name']({}), sort: 'name', width: 'minmax(0,1fr)', cell: nameCell },
+		{
+			label: m['files.modified']({}),
+			sort: 'created_at',
+			descFirst: true,
+			width: '8rem',
+			mobile: 'hidden',
+			cell: createdCell
+		},
+		{
+			label: m['files.size']({}),
+			sort: 'size',
+			descFirst: true,
+			width: '6rem',
+			mobile: 'hidden',
+			cell: sizeCell
+		},
+		{ width: '2rem', mobile: 'end', cell: moreButton }
+	];
+
 	function setOrder(next: FileOrder) {
 		order = next;
 		remember('files.order', next);
@@ -293,36 +341,31 @@
 		return id === null ? '/user/files' : `/user/files?folder=${id}`;
 	}
 
-	// Selection
-
-	let anchor: string | null = null;
-
-	function toggle(event: MouseEvent, key: string) {
-		const on = !selected.has(key);
-		const from = event.shiftKey && anchor ? entries.findIndex((entry) => entry.key === anchor) : -1;
-		const to = entries.findIndex((entry) => entry.key === key);
-		const range =
-			from < 0
-				? [key]
-				: entries.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.key);
-		for (const item of range) {
-			if (on) selected.add(item);
-			else selected.delete(item);
-		}
-		anchor = key;
-	}
-
-	function toggleAll() {
-		if (selected.size === entries.length) selected.clear();
-		else for (const entry of entries) selected.add(entry.key);
-	}
-
 	function open(entry: Entry) {
 		if (entry.kind === 'folder') goto(folderHref(entry.id));
 		else openPreview(entry.file);
 	}
 
 	// Menus
+
+	/** Delete removes the selection and F2 renames a single selected item. */
+	function onShortcut(event: KeyboardEvent) {
+		if (selected.size === 0 || event.metaKey || event.ctrlKey || event.altKey) return;
+		const target = event.target as HTMLElement;
+		const typing =
+			target.isContentEditable ||
+			target instanceof HTMLTextAreaElement ||
+			target instanceof HTMLSelectElement ||
+			(target instanceof HTMLInputElement && !['checkbox', 'radio'].includes(target.type));
+		if (typing || document.querySelector('[role="dialog"], [role="menu"]')) return;
+		if (event.key === 'Delete' || event.key === 'Backspace') {
+			event.preventDefault();
+			actOn(selectedEntries, () => (confirmingDelete = true))();
+		} else if (event.key === 'F2' && selectedEntries.length === 1) {
+			event.preventDefault();
+			startRename(selectedEntries[0]);
+		}
+	}
 
 	function actOn(items: Entry[], action: () => void) {
 		return () => {
@@ -448,19 +491,17 @@
 		error = '';
 		try {
 			if (entry === null) {
-				const folder = await folderService.create(name, folderId);
-				if (!searching) folders = [...folders, folder];
+				await folderService.create(name, folderId);
 				showNotice(m['files.folder_created']({}));
 			} else if (entry.kind === 'folder') {
-				const folder = await folderService.rename(entry.id, name);
-				folders = folders.map((item) => (item.id === folder.id ? folder : item));
+				await folderService.rename(entry.id, name);
 				showNotice(m['files.renamed']({}));
 			} else {
-				const file = await fileService.rename(entry.id, name);
-				patchFile(entry.id, { name: file.name });
+				await fileService.rename(entry.id, name);
 				showNotice(m['files.renamed']({}));
 			}
 			naming = null;
+			refresh();
 		} catch (err) {
 			error = message(err);
 			naming = null;
@@ -518,12 +559,8 @@
 		error = '';
 		try {
 			await fileService.move(fileIds, folderIds, target.id);
-			if (target.id !== folderId || searching) {
-				files = files.filter((file) => !fileIds.includes(file.id));
-				folders = folders.filter((folder) => !folderIds.includes(folder.id));
-				count -= fileIds.length;
-			}
 			for (const entry of acting) selected.delete(entry.key);
+			refresh();
 			showNotice(m['files.moved']({ name: target.name }));
 		} catch (err) {
 			error = message(err);
@@ -630,7 +667,7 @@
 						if (!folder) {
 							folder = await folderService.create(name, parent);
 							siblings.push(folder);
-							if (parent === folderId && !searching) folders = [...folders, folder];
+							if (parent === folderId) refresh();
 						}
 						id = folder.id;
 						created[key] = id;
@@ -726,17 +763,7 @@
 				policy
 			);
 			update({ percent: 100, done: true, name: stored.name });
-			usedBytes += stored.size;
-			if (policy === 'replace' && target === folderId) {
-				const replaced = files.filter((item) => item.name === stored.name);
-				usedBytes -= replaced.reduce((sum, item) => sum + item.size, 0);
-				count -= replaced.length;
-				files = files.filter((item) => item.name !== stored.name);
-			}
-			if (target === folderId && order === '-created_at' && !searching) {
-				count += 1;
-				files = [stored, ...files];
-			}
+			refresh();
 		} catch (err) {
 			update({ error: message(err) });
 		}
@@ -791,17 +818,8 @@
 			targets.filter((_, index) => results[index].status === 'fulfilled').map((e) => e.key)
 		);
 		const failed = results.find((result) => result.status === 'rejected');
-		if ([...removed].some((key) => key.startsWith('d'))) {
-			// Folder contents are not loaded, so refresh the usage with the list.
-			await load();
-		} else {
-			usedBytes -= files
-				.filter((file) => removed.has(`f${file.id}`))
-				.reduce((sum, file) => sum + file.size, 0);
-			files = files.filter((file) => !removed.has(`f${file.id}`));
-			count -= removed.size;
-			for (const key of removed) selected.delete(key);
-		}
+		for (const key of removed) selected.delete(key);
+		refresh();
 		if (failed) error = message((failed as PromiseRejectedResult).reason);
 		else showNotice(m['files.deleted']({}));
 	}
@@ -852,13 +870,6 @@
 			: date.toLocaleDateString(getLocale());
 	}
 
-	function onKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && previewing) {
-			previewing = null;
-			return;
-		}
-	}
-
 	let mounted = false;
 	$effect(() => {
 		const id = folderId;
@@ -875,7 +886,7 @@
 		try {
 			if (localStorage.getItem('files.view') === 'list') view = 'list';
 			const saved = localStorage.getItem('files.order') as FileOrder | null;
-			if (saved && orders.some(([value]) => value === saved)) order = saved;
+			if (saved && /^-?(created_at|name|size)$/.test(saved)) order = saved;
 		} catch {
 			// storage unavailable
 		}
@@ -894,7 +905,7 @@
 
 <!-- Stop the browser from opening files dropped outside the list. -->
 <svelte:window
-	onkeydown={onKeydown}
+	onkeydown={onShortcut}
 	ondragover={(event) => hasFiles(event) && event.preventDefault()}
 	ondrop={(event) => hasFiles(event) && event.preventDefault()}
 />
@@ -909,14 +920,100 @@
 	</div>
 {/snippet}
 
+{#snippet selectAllBox()}
+	<input
+		type="checkbox"
+		class="size-4 cursor-pointer accent-primary"
+		aria-label={m['files.select_all']({})}
+		checked={entries.length > 0 && selected.size === entries.length}
+		indeterminate={selected.size > 0 && selected.size < entries.length}
+		onchange={() => selected.toggleAll(entries.map((entry) => entry.key))}
+	/>
+{/snippet}
+
+{#snippet sortHeaders()}
+	{#each columns as column, index (index)}
+		{#if column.sort}
+			<SortHeader
+				label={column.label ?? ''}
+				field={column.sort}
+				{order}
+				onSort={setSortOrder}
+				descFirst={column.descFirst}
+			/>
+		{/if}
+	{/each}
+{/snippet}
+
 {#snippet itemCheckbox(entry: Entry, active: boolean)}
 	<input
 		type="checkbox"
 		class="size-4 shrink-0 cursor-pointer accent-primary"
 		aria-label={m['files.select_item']({ name: entry.name })}
 		checked={active}
-		onclick={(event) => toggle(event, entry.key)}
+		onclick={(event) =>
+			selected.toggle(
+				entry.key,
+				entries.map((item) => item.key),
+				event.shiftKey
+			)}
 	/>
+{/snippet}
+
+{#snippet nameCell(entry: Entry)}
+	<span class="flex min-w-0 items-center gap-3">
+		<span
+			class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
+		>
+			{#if entry.kind === 'folder'}
+				<FolderIcon class="size-4 text-muted-foreground" />
+			{:else if thumbnailOf(entry.file)}
+				<img
+					src={thumbnailOf(entry.file)}
+					alt=""
+					loading="lazy"
+					draggable="false"
+					class="size-full object-cover"
+				/>
+			{:else}
+				{@const Icon = iconOf(entry.file)}
+				<Icon class="size-4 text-muted-foreground" />
+			{/if}
+		</span>
+		<span class="min-w-0">
+			<span class="flex items-center gap-1.5">
+				<button
+					type="button"
+					class="cursor-pointer truncate font-medium hover:underline"
+					onclick={() => open(entry)}
+				>
+					{entry.name}
+				</button>
+				{#if entry.kind === 'file' && entry.file.share_token}
+					<span title={m['files.shared']({})}>
+						<Link2 class="size-3.5 shrink-0 text-primary" />
+					</span>
+				{/if}
+			</span>
+			<span class="block text-xs text-muted-foreground md:hidden">
+				{entry.kind === 'folder'
+					? `${formatBytes(entry.folder.size ?? 0)} · ${formatDate(entry.folder.created_at)}`
+					: `${formatBytes(entry.file.size)} · ${formatDate(entry.file.created_at)}`}
+			</span>
+		</span>
+	</span>
+{/snippet}
+
+{#snippet createdCell(entry: Entry)}
+	<span class="text-muted-foreground">
+		{formatDate(entry.kind === 'folder' ? entry.folder.created_at : entry.file.created_at)}
+	</span>
+{/snippet}
+
+{#snippet sizeCell(entry: Entry)}
+	<span class="text-muted-foreground">
+		{formatBytes(entry.kind === 'folder' ? (entry.folder.size ?? 0) : entry.file.size)}
+	</span>
 {/snippet}
 
 {#snippet moreButton(entry: Entry, extra = '')}
@@ -1026,20 +1123,6 @@
 					<X class="size-4" />
 				</button>
 			{/if}
-		</label>
-		<label class="relative flex items-center sm:ml-auto">
-			<ArrowUpDown class="pointer-events-none absolute left-2.5 size-4 text-muted-foreground" />
-			<select
-				class="h-9 w-9 rounded-md border bg-background pl-8 text-sm text-transparent max-sm:bg-none sm:w-auto sm:pr-8 sm:text-foreground"
-				aria-label={m['files.sort']({})}
-				title={m['files.sort']({})}
-				value={order}
-				onchange={(event) => setOrder(event.currentTarget.value as FileOrder)}
-			>
-				{#each orders as [value, label] (value)}
-					<option {value}>{label()}</option>
-				{/each}
-			</select>
 		</label>
 		<Button
 			variant="outline"
@@ -1181,6 +1264,12 @@
 			</p>
 		</div>
 	{:else if view === 'grid'}
+		<div
+			class="mb-4 flex items-center gap-3 rounded-lg border bg-card px-4 py-2 text-xs font-medium text-muted-foreground"
+		>
+			{@render selectAllBox()}
+			<div class="flex gap-4">{@render sortHeaders()}</div>
+		</div>
 		{#if sortedFolders.length > 0}
 			<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.folders']({})}</h2>
 			<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -1194,7 +1283,7 @@
 								: 'bg-card'}"
 						>
 							{@render itemCheckbox(entry, active)}
-							<FolderIcon class="size-5 shrink-0 fill-current text-muted-foreground" />
+							<FolderIcon class="size-4 shrink-0 text-muted-foreground" />
 							<button
 								type="button"
 								class="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left break-words hover:underline sm:truncate"
@@ -1274,101 +1363,16 @@
 			</div>
 		{/if}
 	{:else}
-		<div class="overflow-hidden rounded-lg border bg-card">
-			<div
-				class="hidden grid-cols-[1.25rem_1fr_8rem_6rem_2.5rem] items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground sm:grid"
-			>
-				<input
-					type="checkbox"
-					class="size-4 accent-primary"
-					aria-label={m['files.select_all']({})}
-					checked={entries.length > 0 && selected.size === entries.length}
-					indeterminate={selected.size > 0 && selected.size < entries.length}
-					onchange={toggleAll}
-				/>
-				<SortHeader label={m['files.name']({})} field="name" {order} onSort={setSortOrder} />
-				<SortHeader
-					label={m['files.modified']({})}
-					field="created_at"
-					{order}
-					onSort={setSortOrder}
-					descFirst
-				/>
-				<SortHeader
-					label={m['files.size']({})}
-					field="size"
-					{order}
-					onSort={setSortOrder}
-					descFirst
-				/>
-				<span></span>
-			</div>
-			<ul class="divide-y">
-				{#each entries as entry (entry.key)}
-					{@const active = selected.has(entry.key)}
-					<li>
-						<div
-							data-item={entry.key}
-							class="grid grid-cols-[1.25rem_1fr_2.5rem] items-center gap-3 px-4 py-1.5 text-sm sm:grid-cols-[1.25rem_1fr_8rem_6rem_2.5rem] {active
-								? 'bg-primary/10'
-								: ''}"
-						>
-							{@render itemCheckbox(entry, active)}
-							<span class="flex min-w-0 items-center gap-3">
-								<span
-									class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded bg-muted"
-								>
-									{#if entry.kind === 'folder'}
-										<FolderIcon class="size-5 fill-current text-muted-foreground" />
-									{:else if thumbnailOf(entry.file)}
-										<img
-											src={thumbnailOf(entry.file)}
-											alt=""
-											loading="lazy"
-											draggable="false"
-											class="size-full object-cover"
-										/>
-									{:else}
-										{@const Icon = iconOf(entry.file)}
-										<Icon class="size-5 text-muted-foreground" />
-									{/if}
-								</span>
-								<span class="min-w-0">
-									<span class="flex items-center gap-1.5">
-										<button
-											type="button"
-											class="cursor-pointer truncate font-medium hover:underline"
-											onclick={() => open(entry)}
-										>
-											{entry.name}
-										</button>
-										{#if entry.kind === 'file' && entry.file.share_token}
-											<span title={m['files.shared']({})}>
-												<Link2 class="size-3.5 shrink-0 text-primary" />
-											</span>
-										{/if}
-									</span>
-									<span class="block text-xs text-muted-foreground sm:hidden">
-										{entry.kind === 'folder'
-											? formatDate(entry.folder.created_at)
-											: `${formatBytes(entry.file.size)} · ${formatDate(entry.file.created_at)}`}
-									</span>
-								</span>
-							</span>
-							<span class="hidden text-muted-foreground sm:block">
-								{formatDate(
-									entry.kind === 'folder' ? entry.folder.created_at : entry.file.created_at
-								)}
-							</span>
-							<span class="hidden text-muted-foreground sm:block">
-								{entry.kind === 'folder' ? '—' : formatBytes(entry.file.size)}
-							</span>
-							{@render moreButton(entry)}
-						</div>
-					</li>
-				{/each}
-			</ul>
-		</div>
+		<DataTable
+			items={entries}
+			key={(entry) => entry.key}
+			{columns}
+			{order}
+			onSort={setSortOrder}
+			selection={selected}
+			selectLabel={(entry) => m['files.select_item']({ name: entry.name })}
+			dense
+		/>
 	{/if}
 
 	{#if hasMore && !loading}
@@ -1433,16 +1437,28 @@
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
 		<Dialog.Content
 			class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-xl outline-none"
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				confirmDeleteButton?.focus();
+			}}
 		>
-			<Dialog.Title class="text-lg font-semibold">{m['files.delete_title']({})}</Dialog.Title>
+			<Dialog.Title class="text-lg font-semibold break-words">
+				{acting.length === 1
+					? m['files.delete_title']({ name: acting[0].name })
+					: m['files.delete_many_title']({ count: acting.length })}
+			</Dialog.Title>
 			<Dialog.Description class="mt-2 text-sm text-muted-foreground">
-				{m['files.delete_description']({ count: acting.length })}
+				{acting.some((entry) => entry.kind === 'folder')
+					? m['files.delete_folder_description']({})
+					: m['files.delete_description']({})}
 			</Dialog.Description>
 			<div class="mt-6 flex justify-end gap-2">
 				<Button variant="ghost" onclick={() => (confirmingDelete = false)}>
 					{m['files.cancel']({})}
 				</Button>
-				<Button variant="destructive" onclick={removeActing}>{m['files.delete']({})}</Button>
+				<Button variant="destructive" bind:ref={confirmDeleteButton} onclick={removeActing}>
+					{m['files.delete']({})}
+				</Button>
 			</div>
 		</Dialog.Content>
 	</Dialog.Portal>
@@ -1590,105 +1606,99 @@
 	</div>
 {/if}
 
-{#if previewing}
-	{@const file = previewing}
-	{@const kind = kindOf(file)}
-	<div
-		class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-		role="presentation"
-		onclick={() => (previewing = null)}
-	>
-		<div
-			class="flex max-h-full w-full max-w-4xl flex-col overflow-hidden rounded-lg bg-background shadow-xl"
-			role="dialog"
-			aria-modal="true"
-			aria-label={file.name}
-			tabindex="-1"
-			onclick={(event) => event.stopPropagation()}
-			onkeydown={(event) => event.key !== 'Escape' && event.stopPropagation()}
-		>
-			<div class="flex items-center justify-between gap-4 border-b p-3">
-				<div class="min-w-0">
-					<p class="truncate font-medium">{file.name}</p>
-					<p class="text-xs text-muted-foreground">
-						{formatBytes(file.size)} · {m['files.created_at']({
-							time: formatDate(file.created_at, true)
-						})}
-					</p>
-				</div>
-				<div class="flex shrink-0 gap-1">
-					{#if file.share_token}
+<Dialog.Root open={previewing !== null} onOpenChange={(open) => !open && (previewing = null)}>
+	<Dialog.Portal>
+		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/70" />
+		{#if previewing}
+			{@const file = previewing}
+			{@const kind = kindOf(file)}
+			<Dialog.Content
+				class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-4xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg bg-background shadow-xl outline-none"
+				onOpenAutoFocus={(event) => event.preventDefault()}
+			>
+				<div class="flex items-center justify-between gap-4 border-b p-3">
+					<div class="min-w-0">
+						<Dialog.Title class="truncate font-medium">{file.name}</Dialog.Title>
+						<p class="text-xs text-muted-foreground">
+							{formatBytes(file.size)} · {m['files.created_at']({
+								time: formatDate(file.created_at, true)
+							})}
+						</p>
+					</div>
+					<div class="flex shrink-0 gap-1">
+						{#if file.share_token}
+							<Button
+								variant="ghost"
+								size="icon"
+								aria-label={m['files.stop_sharing']({})}
+								title={m['files.stop_sharing']({})}
+								onclick={() => stopSharing(file)}
+							>
+								<Link2Off class="size-4" />
+							</Button>
+						{/if}
 						<Button
 							variant="ghost"
 							size="icon"
-							aria-label={m['files.stop_sharing']({})}
-							title={m['files.stop_sharing']({})}
-							onclick={() => stopSharing(file)}
+							aria-label={m['files.copy_link']({})}
+							title={m['files.copy_link']({})}
+							class={file.share_token ? 'text-primary' : ''}
+							onclick={() => copyLink(file)}
 						>
-							<Link2Off class="size-4" />
+							<Link2 class="size-4" />
 						</Button>
-					{/if}
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m['files.copy_link']({})}
-						title={m['files.copy_link']({})}
-						class={file.share_token ? 'text-primary' : ''}
-						onclick={() => copyLink(file)}
-					>
-						<Link2 class="size-4" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m['files.download']({})}
-						onclick={() => download(file)}
-					>
-						<Download class="size-4" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="icon"
-						aria-label={m['files.close']({})}
-						onclick={() => (previewing = null)}
-					>
-						<X class="size-4" />
-					</Button>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={m['files.download']({})}
+							onclick={() => download(file)}
+						>
+							<Download class="size-4" />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon"
+							aria-label={m['files.close']({})}
+							onclick={() => (previewing = null)}
+						>
+							<X class="size-4" />
+						</Button>
+					</div>
 				</div>
-			</div>
-			<div class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30">
-				{#if !file.preview_url || kind === 'other'}
-					<p class="p-10 text-muted-foreground">{m['files.no_preview']({})}</p>
-				{:else if kind === 'image'}
-					<img src={file.preview_url} alt={file.name} class="max-h-[80vh] object-contain" />
-				{:else if kind === 'video'}
-					<!-- svelte-ignore a11y_media_has_caption -->
-					<video src={file.preview_url} controls autoplay class="max-h-[80vh] w-full"></video>
-				{:else if kind === 'audio'}
-					<audio src={file.preview_url} controls autoplay class="m-10 w-full max-w-md"></audio>
-				{:else if kind === 'pdf'}
-					<iframe src={file.preview_url} title={file.name} class="h-[80vh] w-full"></iframe>
-				{:else if previewText === null}
-					<p class="p-10 text-muted-foreground">{m['files.loading']({})}</p>
-				{:else}
-					<pre
-						class="max-h-[80vh] w-full overflow-auto p-4 text-sm whitespace-pre-wrap">{previewText}</pre>
-				{/if}
-			</div>
-		</div>
-	</div>
-{/if}
+				<div class="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30">
+					{#if !file.preview_url || kind === 'other'}
+						<p class="p-10 text-muted-foreground">{m['files.no_preview']({})}</p>
+					{:else if kind === 'image'}
+						<img src={file.preview_url} alt={file.name} class="max-h-[80vh] object-contain" />
+					{:else if kind === 'video'}
+						<!-- svelte-ignore a11y_media_has_caption -->
+						<video src={file.preview_url} controls autoplay class="max-h-[80vh] w-full"></video>
+					{:else if kind === 'audio'}
+						<audio src={file.preview_url} controls autoplay class="m-10 w-full max-w-md"></audio>
+					{:else if kind === 'pdf'}
+						<iframe src={file.preview_url} title={file.name} class="h-[80vh] w-full"></iframe>
+					{:else if previewText === null}
+						<p class="p-10 text-muted-foreground">{m['files.loading']({})}</p>
+					{:else}
+						<pre
+							class="max-h-[80vh] w-full overflow-auto p-4 text-sm whitespace-pre-wrap">{previewText}</pre>
+					{/if}
+				</div>
+			</Dialog.Content>
+		{/if}
+	</Dialog.Portal>
+</Dialog.Root>
 
 <SelectionBar
 	count={selected.size}
 	total={entries.length}
-	onToggleAll={toggleAll}
+	onToggleAll={() => selected.toggleAll(entries.map((entry) => entry.key))}
 	onClear={() => selected.clear()}
 >
 	<SelectionBarAction
 		label={m['files.download']({})}
 		icon={Download}
-		disabled={zipProgress?.status === 'running'}
+		hidden={zipProgress?.status === 'running'}
 		onclick={() => downloadEntries(selectedEntries)}
 	/>
 	<SelectionBarAction

@@ -13,19 +13,15 @@
 	import { PasswordInput } from '#lib/components/app/password-input/index.js';
 	import { PhoneInput } from '#lib/components/app/phone-input/index.js';
 	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
-	import SortHeader from '#lib/components/app/sort-header.svelte';
-	import {
-		UserDirectory,
-		UserIdentity,
-		type Sort
-	} from '#lib/components/app/user-directory/index.js';
+	import type { Column } from '#lib/components/app/data-table/index.js';
+	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
 	import { isValidPhone } from '#lib/phone.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		BadgeCheck,
-		KeyRound,
 		Lock,
 		LockOpen,
 		LogOut,
@@ -38,7 +34,21 @@
 	} from '@lucide/svelte';
 
 	const me = useUserProfile();
-	const columns = 'minmax(0,1fr) 9rem 11rem 10rem 2.5rem';
+	const columns: Column<ManagedUser>[] = [
+		{ label: m['admin.user']({}), sort: 'email', width: 'minmax(0,1.5fr)', cell: userCell },
+		{ label: m['admin.phone']({}), width: 'minmax(8rem,1fr)', mobile: 'hidden', cell: phoneCell },
+		{ label: m['admin.status']({}), width: 'minmax(10rem,1fr)', cell: statusCell },
+		{ label: m['admin.sign_in']({}), width: 'minmax(9rem,1fr)', cell: signInCell },
+		{
+			label: m['admin.created_at']({}),
+			sort: 'id',
+			descFirst: true,
+			width: 'minmax(6rem,1fr)',
+			mobile: 'hidden',
+			cell: createdCell
+		},
+		{ width: '2.5rem', mobile: 'end', cell: actionsCell }
+	];
 
 	let directory = $state<ReturnType<typeof UserDirectory>>();
 	let menu = $state<MenuState | null>(null);
@@ -52,10 +62,9 @@
 		phone: string;
 	}
 	let creating = $state<(Info & { password: string; role: Role }) | null>(null);
-	let editing = $state<(Info & { id: number }) | null>(null);
-	let passwordFor = $state<ManagedUser | null>(null);
-	let password = $state('');
+	let editing = $state<(Info & { id: number; password: string }) | null>(null);
 	let deleting = $state<ManagedUser[] | null>(null);
+	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 
 	const isSelf = (user: ManagedUser) => user.id === me.data?.id;
 
@@ -92,17 +101,9 @@
 						email: user.email,
 						first_name: user.first_name ?? '',
 						last_name: user.last_name ?? '',
-						phone: user.phone ?? ''
+						phone: user.phone ?? '',
+						password: ''
 					};
-				}
-			},
-			{
-				label: m['admin.set_password']({}),
-				icon: KeyRound,
-				onSelect: () => {
-					formError = '';
-					password = '';
-					passwordFor = user;
 				}
 			},
 			{
@@ -159,7 +160,6 @@
 	function closeForms() {
 		creating = null;
 		editing = null;
-		passwordFor = null;
 	}
 
 	async function submit(event: SubmitEvent, save: () => Promise<void>) {
@@ -193,17 +193,11 @@
 		submit(event, async () => {
 			if (!editing) return;
 			if (!isValidPhone(editing.phone)) throw new Error(m['admin.phone_invalid']({}));
-			directory?.replace(await userService.update(editing.id, info(editing)));
+			let user = await userService.update(editing.id, info(editing));
+			if (editing.password) user = await userService.setPassword(editing.id, editing.password);
+			directory?.replace(user);
 			editing = null;
 			directory?.notify(m['admin.updated']({}));
-		});
-
-	const savePassword = (event: SubmitEvent) =>
-		submit(event, async () => {
-			if (!passwordFor) return;
-			directory?.replace(await userService.setPassword(passwordFor.id, password));
-			passwordFor = null;
-			directory?.notify(m['admin.password_done']({}));
 		});
 
 	async function confirmDelete() {
@@ -253,32 +247,17 @@
 	</span>
 {/snippet}
 
-{#snippet head(sort: Sort)}
-	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
-	<span>{m['admin.phone']({})}</span>
-	<span>{m['admin.status']({})}</span>
-	<span>{m['admin.sign_in']({})}</span>
-	<span></span>
+{#snippet userCell(user: ManagedUser)}
+	<div role="presentation" oncontextmenu={(event) => openMenu(event, user)}>
+		<UserIdentity {user} self={isSelf(user)} />
+	</div>
 {/snippet}
 
-{#snippet row(user: ManagedUser)}
-	<div
-		class="flex min-w-0 items-center gap-2"
-		role="presentation"
-		oncontextmenu={(event) => openMenu(event, user)}
-	>
-		<div class="min-w-0 flex-1"><UserIdentity {user} self={isSelf(user)} /></div>
-		<Button
-			variant="ghost"
-			size="icon"
-			class="shrink-0 md:hidden"
-			aria-label={m['admin.actions']({})}
-			onclick={(event: MouseEvent) => openMenu(event, user)}
-		>
-			<MoreVertical class="size-4" />
-		</Button>
-	</div>
-	<span class="hidden whitespace-nowrap text-muted-foreground md:block">{user.phone ?? '—'}</span>
+{#snippet phoneCell(user: ManagedUser)}
+	<span class="whitespace-nowrap text-muted-foreground">{user.phone ?? '—'}</span>
+{/snippet}
+
+{#snippet statusCell(user: ManagedUser)}
 	<div class="flex flex-wrap gap-1">
 		{#if user.active === false}
 			{@render badge(m['admin.status_locked']({}), 'bad')}
@@ -291,14 +270,25 @@
 			{@render badge(m['admin.unverified']({}), 'warn')}
 		{/if}
 	</div>
+{/snippet}
+
+{#snippet signInCell(user: ManagedUser)}
 	<div class="flex flex-wrap gap-1">
 		{#if user.has_password}{@render badge(m['admin.method_password']({}), 'muted')}{/if}
 		{#if user.google_linked}{@render badge(m['admin.method_google']({}), 'muted')}{/if}
 	</div>
+{/snippet}
+
+{#snippet createdCell(user: ManagedUser)}
+	<span class="whitespace-nowrap text-muted-foreground">
+		{user.created_at ? new Date(user.created_at).toLocaleDateString(getLocale()) : ''}
+	</span>
+{/snippet}
+
+{#snippet actionsCell(user: ManagedUser)}
 	<Button
 		variant="ghost"
 		size="icon"
-		class="hidden md:inline-flex"
 		aria-label={m['admin.actions']({})}
 		title={m['admin.actions']({})}
 		onclick={(event: MouseEvent) => openMenu(event, user)}
@@ -315,19 +305,19 @@
 	<SelectionBarAction
 		label={m['admin.mark_verified']({})}
 		icon={BadgeCheck}
-		disabled={unverified.length === 0}
+		hidden={unverified.length === 0}
 		onclick={() => runBulk(unverified, (user) => userService.setEmailVerified(user.id, true))}
 	/>
 	<SelectionBarAction
 		label={m['admin.lock']({})}
 		icon={Lock}
-		disabled={active.length === 0}
+		hidden={active.length === 0}
 		onclick={() => runBulk(active, (user) => userService.setActive(user.id, false))}
 	/>
 	<SelectionBarAction
 		label={m['admin.unlock']({})}
 		icon={LockOpen}
-		disabled={locked.length === 0}
+		hidden={locked.length === 0}
 		onclick={() => runBulk(locked, (user) => userService.setActive(user.id, true))}
 	/>
 	<SelectionBarAction
@@ -339,7 +329,7 @@
 		label={m['admin.delete']({})}
 		icon={Trash2}
 		danger
-		disabled={others.length === 0}
+		hidden={others.length === 0}
 		onclick={() => (deleting = others)}
 	/>
 {/snippet}
@@ -369,8 +359,6 @@
 	description={(count) => m['admin.users_description']({ count })}
 	icon={Users}
 	{columns}
-	{head}
-	{row}
 	{actions}
 	{bulk}
 	roleFilter
@@ -464,24 +452,13 @@
 	{#if editing}
 		<form class="space-y-4" onsubmit={saveInfo}>
 			{@render infoFields(editing)}
-			{@render formFooter()}
-		</form>
-	{/if}
-{/snippet}
-
-{#snippet passwordBody()}
-	{#if passwordFor}
-		<form class="space-y-4" onsubmit={savePassword}>
-			<p class="text-sm text-muted-foreground">
-				{passwordFor.email} · {m['admin.password_description']({})}
-			</p>
 			<div class="space-y-2">
-				<Label for="new-password">{m['admin.password_new']({})}</Label>
+				<Label for="edit-password">{m['admin.password']({})}</Label>
 				<PasswordInput
-					id="new-password"
+					id="edit-password"
 					autocomplete="new-password"
-					required
-					bind:value={password}
+					placeholder={m['admin.password_keep']({})}
+					bind:value={editing.password}
 				/>
 			</div>
 			{@render formFooter()}
@@ -491,13 +468,16 @@
 
 {@render dialog(creating !== null, m['admin.add_user']({}), createBody)}
 {@render dialog(editing !== null, m['admin.edit_info']({}), editBody)}
-{@render dialog(passwordFor !== null, m['admin.set_password']({}), passwordBody)}
 
 <Dialog.Root open={deleting !== null} onOpenChange={(open) => !open && (deleting = null)}>
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
 		<Dialog.Content
 			class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-xl outline-none"
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				confirmDeleteButton?.focus();
+			}}
 		>
 			{#if deleting}
 				<Dialog.Title class="text-lg font-semibold">
@@ -512,7 +492,12 @@
 				</Dialog.Description>
 				<div class="mt-6 flex justify-end gap-2">
 					<Button variant="ghost" onclick={() => (deleting = null)}>{m['admin.cancel']({})}</Button>
-					<Button variant="destructive" disabled={saving} onclick={confirmDelete}>
+					<Button
+						variant="destructive"
+						disabled={saving}
+						bind:ref={confirmDeleteButton}
+						onclick={confirmDelete}
+					>
 						{m['admin.delete']({})}
 					</Button>
 				</div>

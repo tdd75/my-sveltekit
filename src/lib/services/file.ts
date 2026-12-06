@@ -30,6 +30,8 @@ export interface Folder {
 	created_at: string;
 	/** Ancestors from the top level down, ending with the folder; only on `folderService.get`. */
 	path?: { id: number; name: string }[];
+	/** Bytes of every file inside, nested folders included; only when listing. */
+	size?: number;
 }
 
 export interface FileList {

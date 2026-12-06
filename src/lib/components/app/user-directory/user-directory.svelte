@@ -1,31 +1,20 @@
-<script module lang="ts">
-	export interface Sort {
-		order: string;
-		set: (next: string) => void;
-	}
-</script>
-
 <script lang="ts">
 	import { onMount, type Component, type Snippet } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import { Card, CardContent } from '#lib/components/ui/card/index.js';
+	import { DataTable, type Column } from '#lib/components/app/data-table/index.js';
+	import { Selection } from '#lib/selection.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { SelectionBar } from '#lib/components/app/selection-bar/index.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { ArrowUpDown, ChevronLeft, ChevronRight, Search } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, Search } from '@lucide/svelte';
 
 	interface Props {
 		title: string;
 		description: (count: number) => string;
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		icon: Component<any>;
-		/** Same grid template for the header and every row, applied from `md` up. */
-		columns: string;
-		/** Header cells; `sort` lets a column header change the order. */
-		head: Snippet<[Sort]>;
-		row: Snippet<[ManagedUser]>;
+		columns: Column<ManagedUser>[];
 		actions?: Snippet;
 		/** Bulk actions for the selected users; enables row checkboxes. */
 		bulk?: Snippet<[ManagedUser[]]>;
@@ -37,21 +26,12 @@
 		description,
 		icon: Icon,
 		columns,
-		head,
-		row,
 		actions,
 		bulk,
 		roleFilter = false
 	}: Props = $props();
 
 	const pageSizes = [10, 20, 50, 100];
-	const sorts = [
-		{ value: '-id', label: m['admin.sort_newest']({}) },
-		{ value: 'id', label: m['admin.sort_oldest']({}) },
-		{ value: 'email', label: m['admin.sort_email_asc']({}) },
-		{ value: '-email', label: m['admin.sort_email_desc']({}) },
-		{ value: 'first_name', label: m['admin.sort_name_asc']({}) }
-	];
 
 	let users = $state<ManagedUser[]>([]);
 	let count = $state(0);
@@ -67,9 +47,8 @@
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let loadId = 0;
 
-	const selected = new SvelteSet<number>();
+	const selected = new Selection<number>();
 	const selectedUsers = $derived(users.filter((user) => selected.has(user.id)));
-	const gridColumns = $derived(bulk ? `1.25rem ${columns}` : columns);
 
 	const totalPages = $derived(Math.max(1, Math.ceil(count / pageSize)));
 
@@ -138,16 +117,6 @@
 		} else {
 			notify(done(succeeded));
 		}
-	}
-
-	function toggle(id: number) {
-		if (selected.has(id)) selected.delete(id);
-		else selected.add(id);
-	}
-
-	function toggleAll() {
-		if (selected.size === users.length) selected.clear();
-		else for (const user of users) selected.add(user.id);
 	}
 
 	function goTo(next: number) {
@@ -228,21 +197,6 @@
 				<option value="user">{m['admin.role_user']({})}</option>
 			</select>
 		{/if}
-		<label class="relative">
-			<ArrowUpDown
-				class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
-			/>
-			<select
-				class="h-9 rounded-md border bg-background pr-8 pl-8 text-sm"
-				aria-label={m['admin.sort']({})}
-				bind:value={orderBy}
-				onchange={() => goTo(1)}
-			>
-				{#each sorts as sort (sort.value)}
-					<option value={sort.value}>{sort.label}</option>
-				{/each}
-			</select>
-		</label>
 	</div>
 
 	{#if error}
@@ -251,65 +205,18 @@
 		</p>
 	{/if}
 
-	<Card>
-		<CardContent class="px-0">
-			<div
-				class="hidden gap-4 border-b px-4 pb-2 text-left text-sm font-medium text-muted-foreground md:grid"
-				style="grid-template-columns: {gridColumns}"
-			>
-				{#if bulk}
-					<input
-						type="checkbox"
-						class="size-4 self-center accent-primary"
-						aria-label={m['files.select_all']({})}
-						checked={users.length > 0 && selected.size === users.length}
-						indeterminate={selected.size > 0 && selected.size < users.length}
-						onchange={toggleAll}
-					/>
-				{/if}
-				{@render head({ order: orderBy, set: setOrder })}
-			</div>
-			{#if loading}
-				<div class="animate-pulse divide-y" aria-busy="true" aria-label={m['admin.loading']({})}>
-					{#each { length: Math.min(pageSize, 6) }, index (index)}
-						<div class="flex items-center gap-3 px-4 py-3">
-							<div class="size-9 shrink-0 rounded-full bg-muted"></div>
-							<div class="flex-1 space-y-2">
-								<div class="h-4 w-1/3 rounded bg-muted"></div>
-								<div class="h-3 w-1/2 rounded bg-muted"></div>
-							</div>
-						</div>
-					{/each}
-				</div>
-			{:else if users.length === 0}
-				<p class="py-10 text-center text-muted-foreground">{m['admin.empty']({})}</p>
-			{:else}
-				<ul class="divide-y">
-					{#each users as user (user.id)}
-						<li
-							class={[
-								'user-row relative flex flex-col gap-3 px-4 py-3 text-sm transition-colors md:grid md:items-center md:gap-4',
-								bulk && 'pl-11',
-								selected.has(user.id) && 'bg-primary/5'
-							]}
-							style="--columns: {gridColumns}"
-						>
-							{#if bulk}
-								<input
-									type="checkbox"
-									class="absolute top-5.5 left-4 size-4 accent-primary md:static"
-									aria-label={m['admin.select_user']({ email: user.email })}
-									checked={selected.has(user.id)}
-									onchange={() => toggle(user.id)}
-								/>
-							{/if}
-							{@render row(user)}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-		</CardContent>
-	</Card>
+	<DataTable
+		items={users}
+		key={(user) => user.id}
+		{columns}
+		order={orderBy}
+		onSort={setOrder}
+		selection={bulk ? selected : undefined}
+		selectLabel={(user) => m['admin.select_user']({ email: user.email })}
+		{loading}
+		loadingRows={Math.min(pageSize, 6)}
+		empty={m['admin.empty']({})}
+	/>
 
 	{#if count > 0}
 		<div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
@@ -361,7 +268,7 @@
 	<SelectionBar
 		count={selected.size}
 		total={users.length}
-		onToggleAll={toggleAll}
+		onToggleAll={() => selected.toggleAll(users.map((user) => user.id))}
 		onClear={() => selected.clear()}
 	>
 		{@render bulk(selectedUsers)}
@@ -378,12 +285,3 @@
 		{notice}
 	</div>
 {/if}
-
-<style>
-	@media (min-width: 48rem) {
-		.user-row {
-			grid-template-columns: var(--columns);
-			padding-left: 1rem;
-		}
-	}
-</style>

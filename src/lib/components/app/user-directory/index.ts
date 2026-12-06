@@ -1,4 +1,4 @@
-import Root, { type Sort } from './user-directory.svelte';
+import Root from './user-directory.svelte';
 import UserIdentity from './user-identity.svelte';
 
-export { Root as UserDirectory, Root, UserIdentity, type Sort };
+export { Root as UserDirectory, Root, UserIdentity };

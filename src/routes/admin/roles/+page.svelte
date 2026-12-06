@@ -1,12 +1,8 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
-	import SortHeader from '#lib/components/app/sort-header.svelte';
-	import {
-		UserDirectory,
-		UserIdentity,
-		type Sort
-	} from '#lib/components/app/user-directory/index.js';
+	import type { Column } from '#lib/components/app/data-table/index.js';
+	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { isAdmin } from '#lib/services/auth.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
@@ -15,7 +11,18 @@
 	import { ShieldCheck, UserRound } from '@lucide/svelte';
 
 	const me = useUserProfile();
-	const columns = 'minmax(0,1fr) 12rem 8rem';
+	const columns: Column<ManagedUser>[] = [
+		{ label: m['admin.user']({}), sort: 'email', width: 'minmax(0,1fr)', cell: userCell },
+		{ label: m['admin.role']({}), width: '12rem', cell: roleCell },
+		{
+			label: m['admin.created_at']({}),
+			sort: 'id',
+			descFirst: true,
+			width: '8rem',
+			mobile: 'hidden',
+			cell: createdCell
+		}
+	];
 
 	let directory = $state<ReturnType<typeof UserDirectory>>();
 	let saving = $state<number | null>(null);
@@ -39,34 +46,26 @@
 
 <PageTitle parts={[m['admin.roles_title']({}), m['admin.panel']({})]} />
 
-{#snippet head(sort: Sort)}
-	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
-	<span>{m['admin.role']({})}</span>
-	<SortHeader
-		label={m['admin.created_at']({})}
-		field="id"
-		order={sort.order}
-		onSort={sort.set}
-		descFirst
-	/>
+{#snippet userCell(user: ManagedUser)}
+	<UserIdentity {user} self={isSelf(user)} />
 {/snippet}
 
-{#snippet row(user: ManagedUser)}
-	<UserIdentity {user} self={isSelf(user)} />
-	<div>
-		<select
-			class="h-9 w-full rounded-md border bg-background pr-8 pl-3 text-sm disabled:opacity-60"
-			aria-label={m['admin.role']({})}
-			title={isSelf(user) ? m['admin.cannot_change_own_role']({}) : undefined}
-			disabled={isSelf(user) || saving === user.id}
-			value={isAdmin(user) ? 'admin' : 'user'}
-			onchange={(event) => setRole(user, event.currentTarget)}
-		>
-			<option value="user">{m['admin.role_user']({})}</option>
-			<option value="admin">{m['admin.role_admin']({})}</option>
-		</select>
-	</div>
-	<span class="hidden text-muted-foreground md:block">
+{#snippet roleCell(user: ManagedUser)}
+	<select
+		class="h-9 w-full rounded-md border bg-background pr-8 pl-3 text-sm disabled:opacity-60"
+		aria-label={m['admin.role']({})}
+		title={isSelf(user) ? m['admin.cannot_change_own_role']({}) : undefined}
+		disabled={isSelf(user) || saving === user.id}
+		value={isAdmin(user) ? 'admin' : 'user'}
+		onchange={(event) => setRole(user, event.currentTarget)}
+	>
+		<option value="user">{m['admin.role_user']({})}</option>
+		<option value="admin">{m['admin.role_admin']({})}</option>
+	</select>
+{/snippet}
+
+{#snippet createdCell(user: ManagedUser)}
+	<span class="text-muted-foreground">
 		{user.created_at ? new Date(user.created_at).toLocaleDateString(getLocale()) : ''}
 	</span>
 {/snippet}
@@ -78,7 +77,7 @@
 	<SelectionBarAction
 		label={m['admin.make_admin']({})}
 		icon={ShieldCheck}
-		disabled={members.length === 0}
+		hidden={members.length === 0}
 		onclick={() =>
 			directory?.runBulk(
 				members,
@@ -89,7 +88,7 @@
 	<SelectionBarAction
 		label={m['admin.make_user']({})}
 		icon={UserRound}
-		disabled={admins.length === 0}
+		hidden={admins.length === 0}
 		onclick={() =>
 			directory?.runBulk(
 				admins,
@@ -124,8 +123,6 @@
 	description={() => m['admin.roles_description']({})}
 	icon={ShieldCheck}
 	{columns}
-	{head}
-	{row}
 	{actions}
 	{bulk}
 	roleFilter

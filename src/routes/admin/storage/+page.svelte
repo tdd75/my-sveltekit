@@ -4,12 +4,8 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
-	import SortHeader from '#lib/components/app/sort-header.svelte';
-	import {
-		UserDirectory,
-		UserIdentity,
-		type Sort
-	} from '#lib/components/app/user-directory/index.js';
+	import type { Column } from '#lib/components/app/data-table/index.js';
+	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { userService, type ManagedUser } from '#lib/services/user.js';
 	import { formatBytes } from '#lib/utils.js';
@@ -19,7 +15,13 @@
 	const GB = 1024 ** 3;
 	const MB = 1024 ** 2;
 	const me = useUserProfile();
-	const columns = 'minmax(0,1fr) 14rem 6rem 6rem 11rem';
+	const columns: Column<ManagedUser>[] = [
+		{ label: m['admin.user']({}), sort: 'email', width: 'minmax(0,1fr)', cell: userCell },
+		{ label: m['admin.used']({}), width: '14rem', cell: usedCell },
+		{ label: m['admin.files']({}), width: '6rem', cell: filesCell },
+		{ label: m['admin.share_links']({}), width: '6rem', cell: sharedCell },
+		{ label: m['admin.limit']({}), width: '11rem', cell: limitCell }
+	];
 
 	let directory = $state<ReturnType<typeof UserDirectory>>();
 	let editing = $state<ManagedUser[] | null>(null);
@@ -70,18 +72,13 @@
 
 <PageTitle parts={[m['admin.storage_title']({}), m['admin.panel']({})]} />
 
-{#snippet head(sort: Sort)}
-	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
-	<span>{m['admin.used']({})}</span>
-	<span>{m['admin.files']({})}</span>
-	<span>{m['admin.share_links']({})}</span>
-	<span>{m['admin.limit']({})}</span>
+{#snippet userCell(user: ManagedUser)}
+	<UserIdentity {user} self={user.id === me.data?.id} />
 {/snippet}
 
-{#snippet row(user: ManagedUser)}
+{#snippet usedCell(user: ManagedUser)}
 	{@const used = user.storage?.used_bytes ?? 0}
 	{@const quota = user.storage?.quota_bytes}
-	<UserIdentity {user} self={user.id === me.data?.id} />
 	<div class="space-y-1">
 		<p class="whitespace-nowrap">
 			{formatBytes(used)}
@@ -96,12 +93,22 @@
 			</div>
 		{/if}
 	</div>
+{/snippet}
+
+{#snippet filesCell(user: ManagedUser)}
 	<span class="text-muted-foreground">
-		<span class="md:hidden">{m['admin.files']({})}: </span>{user.storage?.file_count ?? 0}
+		<span class="md:hidden">{`${m['admin.files']({})}: `}</span>{user.storage?.file_count ?? 0}
 	</span>
+{/snippet}
+
+{#snippet sharedCell(user: ManagedUser)}
 	<span class="text-muted-foreground">
-		<span class="md:hidden">{m['admin.share_links']({})}: </span>{user.storage?.shared_count ?? 0}
+		<span class="md:hidden">{`${m['admin.share_links']({})}: `}</span>{user.storage?.shared_count ??
+			0}
 	</span>
+{/snippet}
+
+{#snippet limitCell(user: ManagedUser)}
 	<div class="flex items-center justify-between gap-2">
 		<span
 			class="rounded-full px-2 py-0.5 text-xs font-medium {user.storage_quota_bytes == null
@@ -129,8 +136,6 @@
 	description={() => m['admin.storage_description']({})}
 	icon={HardDrive}
 	{columns}
-	{head}
-	{row}
 	{bulk}
 />
 
