@@ -117,7 +117,7 @@
 			</div>
 		{/each}
 	</div>
-	{#if loading}
+	{#if loading && items.length === 0}
 		<div class="animate-pulse divide-y" aria-busy="true" aria-label={m['admin.loading']({})}>
 			{#each { length: loadingRows }, index (index)}
 				<div class="flex items-center gap-3 px-4 py-3">
@@ -132,7 +132,11 @@
 	{:else if items.length === 0 && empty}
 		<p class="py-10 text-center text-muted-foreground">{empty}</p>
 	{:else}
-		<ul class="divide-y">
+		<!-- Keeps the current rows while reloading; dims them only if it takes a moment. -->
+		<ul
+			class={['divide-y transition-opacity', loading && 'pointer-events-none opacity-60 delay-150']}
+			aria-busy={loading}
+		>
 			{#each items as item (key(item))}
 				{@const id = key(item)}
 				{@const active = selection?.has(id) ?? false}

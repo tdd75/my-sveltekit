@@ -61,14 +61,14 @@ export const fileService = {
 	async list(
 		page = 1,
 		pageSize = 20,
-		orderBy: FileOrder = '-created_at',
+		orderBy: FileOrder | '' = '',
 		name = '',
 		folderId: number | null = null
 	): Promise<FileList> {
 		const params = new URLSearchParams({
 			page: String(page),
 			page_size: String(pageSize),
-			order_by: orderBy
+			order_by: orderBy || '-created_at'
 		});
 		if (name.trim()) params.set('name', name.trim());
 		else if (folderId !== null) params.set('folder_id', String(folderId));

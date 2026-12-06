@@ -39,7 +39,7 @@
 	let pageSize = $state(20);
 	let email = $state('');
 	let role = $state<Role | ''>('');
-	let orderBy = $state('-id');
+	let orderBy = $state('');
 	let loading = $state(true);
 	let error = $state('');
 	let notice = $state('');

@@ -105,7 +105,8 @@
 	let onlyFailed = $state(false);
 	const selected = new Selection<string>();
 	let view = $state<View>('grid');
-	let order = $state<FileOrder>('-created_at');
+	// Empty means the API's default order, newest first.
+	let order = $state<FileOrder | ''>('');
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	let error = $state('');
@@ -142,7 +143,7 @@
 		const list = [...folders];
 		if (order === '-name') return list.sort((a, b) => byName(b, a));
 		if (order === 'created_at') return list.sort((a, b) => a.id - b.id);
-		if (order === '-created_at') return list.sort((a, b) => b.id - a.id);
+		if (order === '-created_at' || order === '') return list.sort((a, b) => b.id - a.id);
 		if (order === 'size') return list.sort((a, b) => (a.size ?? 0) - (b.size ?? 0));
 		if (order === '-size') return list.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
 		return list.sort(byName);
@@ -307,7 +308,7 @@
 		remember('files.view', next);
 	}
 
-	const setSortOrder = (next: string) => setOrder(next as FileOrder);
+	const setSortOrder = (next: string) => setOrder(next as FileOrder | '');
 
 	const columns: Column<Entry>[] = [
 		{ label: m['files.name']({}), sort: 'name', width: 'minmax(0,1fr)', cell: nameCell },
@@ -330,7 +331,7 @@
 		{ width: '2rem', mobile: 'end', cell: moreButton }
 	];
 
-	function setOrder(next: FileOrder) {
+	function setOrder(next: FileOrder | '') {
 		order = next;
 		remember('files.order', next);
 		load();
@@ -1193,7 +1194,7 @@
 		</Card>
 	{/if}
 
-	{#if loading}
+	{#if loading && entries.length === 0}
 		{@const placeholders = 8}
 		<div class="animate-pulse" aria-busy="true" aria-label={m['files.loading']({})}>
 			{#if view === 'grid'}
@@ -1237,111 +1238,119 @@
 				{/if}
 			</p>
 		</div>
-	{:else if view === 'grid'}
-		{#if sortedFolders.length > 0}
-			<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.folders']({})}</h2>
-			<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-				{#each entries as entry (entry.key)}
-					{@const active = selected.has(entry.key)}
-					{#if entry.kind === 'folder'}
-						<div
-							data-item={entry.key}
-							class="group flex items-center gap-3 rounded-lg border py-1.5 pr-1 pl-3 text-sm font-medium transition-colors {active
-								? 'border-primary/40 bg-primary/10'
-								: 'bg-card'}"
-						>
-							{@render itemCheckbox(entry, active)}
-							<FolderIcon class="size-4 shrink-0 text-muted-foreground" />
-							<button
-								type="button"
-								class="min-w-0 flex-1 cursor-pointer text-left hover:underline"
-								title={entry.name}
-								onclick={() => open(entry)}
-							>
-								<!-- Safari ignores line-clamp on a button itself. -->
-								<span class="line-clamp-2 break-words sm:line-clamp-1">{entry.name}</span>
-							</button>
-							{@render moreButton(entry)}
-						</div>
-					{/if}
-				{/each}
-			</div>
-		{/if}
-		{#if files.length > 0}
-			{#if sortedFolders.length > 0}
-				<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.files']({})}</h2>
-			{/if}
-			<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-				{#each files as file (file.id)}
-					{@const entry = fileEntry(file)}
-					{@const Icon = iconOf(file)}
-					{@const active = selected.has(entry.key)}
-					<div
-						data-item={entry.key}
-						class="group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors {active
-							? 'border-primary/40 bg-primary/10'
-							: 'bg-card'}"
-					>
-						<span
-							class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
-						>
-							{@render itemCheckbox(entry, active)}
-							<Icon class="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
-							<button
-								type="button"
-								class="min-w-0 flex-1 cursor-pointer text-left text-sm font-medium hover:underline"
-								title={file.name}
-								onclick={() => open(entry)}
-							>
-								<span class="line-clamp-2 break-words sm:line-clamp-1">{file.name}</span>
-							</button>
-							{#if file.share_token}
-								<span title={m['files.shared']({})}>
-									<Link2 class="size-4 shrink-0 text-primary" />
-								</span>
-							{/if}
-							{@render moreButton(entry)}
-						</span>
-						<span
-							class="relative order-1 flex aspect-square items-center justify-center overflow-hidden bg-muted/60 sm:order-2 sm:mx-2 sm:mb-2 sm:aspect-[4/3] sm:rounded-md"
-						>
-							{#if thumbnailOf(file)}
-								<img
-									src={thumbnailOf(file)}
-									alt={file.name}
-									loading="lazy"
-									draggable="false"
-									class="size-full object-cover"
-								/>
-							{:else if kindOf(file) === 'video' && file.preview_url}
-								<video
-									src="{file.preview_url}#t=0.1"
-									preload="metadata"
-									muted
-									class="pointer-events-none size-full object-cover"
-								></video>
-							{:else}
-								<Icon class="size-10 text-muted-foreground" />
-							{/if}
-						</span>
-						<span class="order-3 truncate px-3 pb-2 text-xs text-muted-foreground">
-							{formatBytes(file.size)} · {formatDate(file.created_at)}
-						</span>
-					</div>
-				{/each}
-			</div>
-		{/if}
 	{:else}
-		<DataTable
-			items={entries}
-			key={(entry) => entry.key}
-			{columns}
-			{order}
-			onSort={setSortOrder}
-			selection={selected}
-			selectLabel={(entry) => m['files.select_item']({ name: entry.name })}
-			dense
-		/>
+		<!-- Keeps the current items while reloading; dims them only if it takes a moment. -->
+		<div
+			class={['transition-opacity', loading && 'pointer-events-none opacity-60 delay-150']}
+			aria-busy={loading}
+		>
+			{#if view === 'grid'}
+				{#if sortedFolders.length > 0}
+					<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.folders']({})}</h2>
+					<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+						{#each entries as entry (entry.key)}
+							{@const active = selected.has(entry.key)}
+							{#if entry.kind === 'folder'}
+								<div
+									data-item={entry.key}
+									class="group flex items-center gap-3 rounded-lg border py-1.5 pr-1 pl-3 text-sm font-medium transition-colors {active
+										? 'border-primary/40 bg-primary/10'
+										: 'bg-card'}"
+								>
+									{@render itemCheckbox(entry, active)}
+									<FolderIcon class="size-4 shrink-0 text-muted-foreground" />
+									<button
+										type="button"
+										class="min-w-0 flex-1 cursor-pointer text-left hover:underline"
+										title={entry.name}
+										onclick={() => open(entry)}
+									>
+										<!-- Safari ignores line-clamp on a button itself. -->
+										<span class="line-clamp-2 break-words sm:line-clamp-1">{entry.name}</span>
+									</button>
+									{@render moreButton(entry)}
+								</div>
+							{/if}
+						{/each}
+					</div>
+				{/if}
+				{#if files.length > 0}
+					{#if sortedFolders.length > 0}
+						<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.files']({})}</h2>
+					{/if}
+					<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+						{#each files as file (file.id)}
+							{@const entry = fileEntry(file)}
+							{@const Icon = iconOf(file)}
+							{@const active = selected.has(entry.key)}
+							<div
+								data-item={entry.key}
+								class="group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors {active
+									? 'border-primary/40 bg-primary/10'
+									: 'bg-card'}"
+							>
+								<span
+									class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
+								>
+									{@render itemCheckbox(entry, active)}
+									<Icon class="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
+									<button
+										type="button"
+										class="min-w-0 flex-1 cursor-pointer text-left text-sm font-medium hover:underline"
+										title={file.name}
+										onclick={() => open(entry)}
+									>
+										<span class="line-clamp-2 break-words sm:line-clamp-1">{file.name}</span>
+									</button>
+									{#if file.share_token}
+										<span title={m['files.shared']({})}>
+											<Link2 class="size-4 shrink-0 text-primary" />
+										</span>
+									{/if}
+									{@render moreButton(entry)}
+								</span>
+								<span
+									class="relative order-1 flex aspect-square items-center justify-center overflow-hidden bg-muted/60 sm:order-2 sm:mx-2 sm:mb-2 sm:aspect-[4/3] sm:rounded-md"
+								>
+									{#if thumbnailOf(file)}
+										<img
+											src={thumbnailOf(file)}
+											alt={file.name}
+											loading="lazy"
+											draggable="false"
+											class="size-full object-cover"
+										/>
+									{:else if kindOf(file) === 'video' && file.preview_url}
+										<video
+											src="{file.preview_url}#t=0.1"
+											preload="metadata"
+											muted
+											class="pointer-events-none size-full object-cover"
+										></video>
+									{:else}
+										<Icon class="size-10 text-muted-foreground" />
+									{/if}
+								</span>
+								<span class="order-3 truncate px-3 pb-2 text-xs text-muted-foreground">
+									{formatBytes(file.size)} · {formatDate(file.created_at)}
+								</span>
+							</div>
+						{/each}
+					</div>
+				{/if}
+			{:else}
+				<DataTable
+					items={entries}
+					key={(entry) => entry.key}
+					{columns}
+					{order}
+					onSort={setSortOrder}
+					selection={selected}
+					selectLabel={(entry) => m['files.select_item']({ name: entry.name })}
+					dense
+				/>
+			{/if}
+		</div>
 	{/if}
 
 	{#if hasMore && !loading}

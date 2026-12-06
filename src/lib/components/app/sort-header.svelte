@@ -4,10 +4,10 @@
 	interface Props {
 		label: string;
 		field: string;
-		/** Current order, e.g. `name` or `-name` for descending. */
+		/** Current order, e.g. `name` or `-name` for descending; empty when unsorted. */
 		order: string;
 		onSort: (next: string) => void;
-		/** Sort descending on the first click, e.g. dates and sizes. */
+		/** Sort descending on the first click, e.g. dates and sizes; the third click clears the sort. */
 		descFirst?: boolean;
 	}
 
@@ -17,8 +17,10 @@
 	const desc = $derived(order.startsWith('-'));
 
 	function toggle() {
-		if (active) onSort(desc ? field : `-${field}`);
-		else onSort(descFirst ? `-${field}` : field);
+		const first = descFirst ? `-${field}` : field;
+		if (!active) onSort(first);
+		else if (order === first) onSort(desc ? field : `-${field}`);
+		else onSort('');
 	}
 </script>
 
