@@ -233,6 +233,8 @@
 	"admin.stats_storage": "Dung lượng đã dùng",
 	"admin.stats_shared": "Liên kết chia sẻ",
 	"admin.back_to_app": "Về trang chính",
+	"admin.collapse_sidebar": "Thu gọn",
+	"admin.expand_sidebar": "Mở rộng",
 	"error.forbidden": "Không có quyền truy cập",
 	"error.forbidden_description": "Trang này chỉ dành cho quản trị viên.",
 	"verify.verified": "Email đã được xác thực",

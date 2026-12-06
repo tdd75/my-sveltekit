@@ -123,7 +123,7 @@
 
 <PageTitle parts={[m['profile.title']({})]} />
 
-<div class="container mx-auto max-w-4xl px-4 py-12">
+<div class="app-container py-12 *:max-w-4xl">
 	<div class="mb-8 flex items-center justify-between">
 		<div>
 			<h1 class="text-3xl font-bold">{m['profile.title']({})}</h1>

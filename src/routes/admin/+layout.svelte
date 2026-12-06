@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { Dialog } from 'bits-ui';
 	import {
@@ -7,6 +8,8 @@
 		HardDrive,
 		LayoutDashboard,
 		Menu,
+		PanelLeftClose,
+		PanelLeftOpen,
 		ShieldCheck,
 		Users,
 		X
@@ -25,7 +28,14 @@
 	];
 
 	let menuOpen = $state(false);
+	let collapsed = $state(false);
+	onMount(() => (collapsed = localStorage.getItem('admin-sidebar') === 'collapsed'));
 	afterNavigate(() => (menuOpen = false));
+
+	function toggleCollapsed() {
+		collapsed = !collapsed;
+		localStorage.setItem('admin-sidebar', collapsed ? 'collapsed' : 'expanded');
+	}
 
 	function isActive(href: string) {
 		const path = page.url.pathname.replace(/\/$/, '');
@@ -33,12 +43,39 @@
 	}
 </script>
 
-{#snippet sidebar()}
-	<div class="flex h-14 shrink-0 items-center gap-2.5 px-4 font-semibold">
-		<span class="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-			<ShieldCheck class="size-4" />
-		</span>
-		{m['admin.panel']({})}
+{#snippet sidebar(compact: boolean, collapsible: boolean)}
+	{@const label = ['whitespace-nowrap transition-opacity duration-200', compact && 'opacity-0']}
+	{@const item =
+		'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200'}
+	{@const idle = 'text-muted-foreground hover:bg-background/70 hover:text-foreground'}
+	<div class="flex h-14 shrink-0 items-center gap-2.5 px-3 font-semibold">
+		{#if !compact}
+			<span
+				class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+			>
+				<ShieldCheck class="size-4" />
+			</span>
+			<span class="truncate">{m['admin.panel']({})}</span>
+		{/if}
+		{#if collapsible}
+			{@const toggleLabel = compact
+				? m['admin.expand_sidebar']({})
+				: m['admin.collapse_sidebar']({})}
+			<button
+				type="button"
+				title={toggleLabel}
+				aria-label={toggleLabel}
+				aria-expanded={!compact}
+				class="ml-auto flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-background/70 hover:text-foreground"
+				onclick={toggleCollapsed}
+			>
+				{#if compact}
+					<PanelLeftOpen class="size-4" />
+				{:else}
+					<PanelLeftClose class="size-4" />
+				{/if}
+			</button>
+		{/if}
 	</div>
 	<nav class="flex flex-1 flex-col gap-1 px-2 py-2">
 		{#each links as link (link.href)}
@@ -46,41 +83,44 @@
 			{@const active = isActive(link.href)}
 			<a
 				href={link.href}
+				title={compact ? link.label : undefined}
 				aria-current={active ? 'page' : undefined}
 				class={[
-					'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200',
-					active
-						? 'bg-background text-foreground shadow-sm ring-1 ring-border/60'
-						: 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
+					item,
+					active ? 'bg-background text-foreground shadow-sm ring-1 ring-border/60' : idle
 				]}
 			>
-				<Icon class={['size-4 transition-colors', active && 'text-primary']} />
-				{link.label}
+				<Icon class={['size-4 shrink-0 transition-colors', active && 'text-primary']} />
+				<span class={label}>{link.label}</span>
 			</a>
 		{/each}
 	</nav>
 	<div class="p-2">
-		<a
-			href="/"
-			class="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-all duration-200 hover:bg-background/70 hover:text-foreground"
-		>
-			<ArrowLeft class="size-4" />
-			{m['admin.back_to_app']({})}
+		<a href="/" title={compact ? m['admin.back_to_app']({}) : undefined} class={[item, idle]}>
+			<ArrowLeft class="size-4 shrink-0" />
+			<span class={label}>{m['admin.back_to_app']({})}</span>
 		</a>
 	</div>
 {/snippet}
 
 <div class="flex min-h-screen flex-1">
-	<aside class="sticky top-0 hidden h-screen w-64 shrink-0 p-3 md:flex">
-		<div class="flex flex-1 flex-col rounded-2xl border bg-muted/40 shadow-sm">
-			{@render sidebar()}
+	<aside
+		class={[
+			'sticky top-0 hidden h-screen shrink-0 p-3 transition-[width] duration-200 md:flex',
+			collapsed ? 'w-20' : 'w-64'
+		]}
+	>
+		<div
+			class="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-muted/40 shadow-sm"
+		>
+			{@render sidebar(collapsed, true)}
 		</div>
 	</aside>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<header class="flex h-16 items-center gap-2 border-b px-4">
+		<header class="flex h-16 items-center gap-2 border-b px-5 sm:px-6">
 			<button
-				class="flex size-9 items-center justify-center rounded-lg hover:bg-accent md:hidden"
+				class="-ml-2 flex size-9 items-center justify-center rounded-lg hover:bg-accent md:hidden"
 				aria-label={m['nav.open_menu']({})}
 				onclick={() => (menuOpen = true)}
 			>
@@ -113,7 +153,7 @@
 			>
 				<X class="size-5" />
 			</Dialog.Close>
-			{@render sidebar()}
+			{@render sidebar(false, false)}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>

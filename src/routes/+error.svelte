@@ -22,7 +22,7 @@
 	]}
 />
 
-<div class="container mx-auto flex flex-1 items-center justify-center px-4">
+<div class="app-container flex flex-1 items-center justify-center">
 	<div class="w-full max-w-md text-center">
 		<h1 class="text-8xl font-bold text-primary">{status}</h1>
 		{#if status === 403}

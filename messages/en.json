@@ -233,6 +233,8 @@
 	"admin.stats_storage": "Storage used",
 	"admin.stats_shared": "Share links",
 	"admin.back_to_app": "Back to app",
+	"admin.collapse_sidebar": "Collapse sidebar",
+	"admin.expand_sidebar": "Expand sidebar",
 	"error.forbidden": "Access denied",
 	"error.forbidden_description": "This page is for administrators only.",
 	"verify.verified": "Email verified",

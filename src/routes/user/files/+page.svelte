@@ -1184,7 +1184,7 @@
 <!-- Clicks and right-clicks on empty space; the keyboard has its own shortcuts. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
-	class="relative container mx-auto min-h-[calc(100vh-8rem)] max-w-5xl px-4 pt-6 pb-24 sm:py-12"
+	class="relative app-container min-h-[calc(100vh-8rem)] pt-6 pb-24 sm:py-12"
 	role="region"
 	aria-label={m['files.title']({})}
 	onclick={onBackgroundClick}
@@ -1237,7 +1237,7 @@
 
 	<!-- Phones get a floating "New" button within thumb reach. -->
 	<button
-		class="fixed right-4 bottom-6 z-40 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 sm:hidden"
+		class="fixed right-5 bottom-6 z-40 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 sm:hidden"
 		aria-label={m['files.new']({})}
 		onclick={(event: MouseEvent) => {
 			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1857,7 +1857,7 @@
 
 {#if pending.length > 0}
 	<div
-		class="fixed right-4 bottom-24 z-[55] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-background shadow-xl sm:bottom-4"
+		class="fixed right-5 bottom-24 z-[55] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-background shadow-xl sm:right-6 sm:bottom-4"
 		role="status"
 	>
 		<div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2.5">

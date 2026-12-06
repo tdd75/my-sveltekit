@@ -79,7 +79,7 @@
 
 <PageTitle parts={[m['change_password.title']({})]} />
 
-<div class="container mx-auto max-w-2xl px-4 py-12">
+<div class="app-container py-12 *:max-w-2xl">
 	<div class="mb-8">
 		<h1 class="text-3xl font-bold">
 			{settingFirst ? m['change_password.set_title']({}) : m['change_password.title']({})}

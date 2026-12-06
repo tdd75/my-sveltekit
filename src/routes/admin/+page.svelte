@@ -42,7 +42,7 @@
 
 <PageTitle parts={[m['admin.overview']({}), m['admin.panel']({})]} />
 
-<div class="mx-auto max-w-5xl px-4 py-8">
+<div class="mx-auto max-w-5xl px-5 py-8 sm:px-6">
 	<h1 class="flex items-center gap-2 text-3xl font-bold">
 		<LayoutDashboard class="size-7" />
 		{m['admin.overview']({})}

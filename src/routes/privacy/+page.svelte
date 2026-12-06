@@ -12,7 +12,7 @@
 
 <PageTitle parts={[m['privacy.title']({})]} />
 
-<div class="container mx-auto max-w-3xl space-y-6 px-4 py-12">
+<div class="app-container space-y-6 py-12 *:max-w-3xl">
 	<h1 class="text-3xl font-bold">{m['privacy.title']({})}</h1>
 	<p class="text-muted-foreground">{m['privacy.intro']({})}</p>
 	{#each sections as [title, body], i (i)}

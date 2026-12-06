@@ -10,7 +10,7 @@
 
 <PageTitle />
 
-<div class="container mx-auto max-w-2xl px-4 py-16">
+<div class="app-container py-16 *:max-w-2xl">
 	<h1 class="text-3xl font-semibold">{APP_NAME}</h1>
 	<p class="mt-3 text-muted-foreground">{m['home.description']({})}</p>
 

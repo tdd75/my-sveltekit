@@ -44,11 +44,13 @@ For state, prefer the existing Svelte 5 rune store pattern used in `auth.svelte.
 
 ## Svelte, Styling, and UI Conventions
 
-Use Svelte 5 syntax and existing project patterns. The root layout disables SSR with `export const ssr = false`, seeds auth state from layout data, wraps the app in `QueryClientProvider`, and renders the shared `Navigation`.
+Use Svelte 5 syntax and existing project patterns. Pages render on the server too, so read browser-only APIs such as `localStorage` in `onMount` or behind `browser` from `$app/environment`, never during component setup. The root layout seeds auth state from layout data, wraps the app in `QueryClientProvider`, and renders the shared `Navigation`.
 
 Use Tailwind CSS utilities and the existing shadcn-style component primitives. Keep page UI practical and app-like: forms should use `Label`, `Input`, `PasswordInput`, `Button`, and card primitives already present in the repo. Avoid introducing a second UI library or duplicate primitives unless there is a clear reason.
 
 Interactive controls should be accessible by role or label. New form fields should have labels connected to inputs with `for`/`id` so Playwright and assistive technology can find them reliably. Keep disabled states, loading states, and API error states visible in the UI.
+
+The navbar and every page wrap their content in `app-container` (`src/routes/layout.css`) so left and right edges line up at every width; never use Tailwind's `container` or a page-level `mx-auto max-w-*`. Pages with narrower content cap their children instead, e.g. `<div class="app-container py-12 *:max-w-2xl">`.
 
 Cursors are set globally in `src/routes/layout.css`: buttons, links, selects, labels wrapping or pointing at an input, and interactive ARIA roles (`menuitem`, `option`, `tab`, ...) get `pointer`; disabled controls get `not-allowed`. Do not add `cursor-pointer` by hand. Use a real `<button>`/`<a>` or the right `role` instead, and only reach for a cursor utility when an element genuinely needs something else (e.g. `cursor-grab`).
 

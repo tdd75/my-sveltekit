@@ -111,6 +111,17 @@
 	--color-sidebar-ring: var(--sidebar-ring);
 }
 
+/* Shared frame for the navbar and pages so their edges line up; narrow pages cap their children. */
+@utility app-container {
+	margin-inline: auto;
+	width: 100%;
+	max-width: var(--container-5xl);
+	padding-inline: calc(var(--spacing) * 5);
+	@media (width >= 40rem) {
+		padding-inline: calc(var(--spacing) * 6);
+	}
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;
