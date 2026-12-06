@@ -73,6 +73,8 @@
 	"forgot_password.back_to_login": "Quay lại đăng nhập",
 	"forgot_password.error_generic": "Có lỗi xảy ra, vui lòng thử lại.",
 	"settings.title": "Cài đặt",
+	"settings.security": "Bảo mật",
+	"settings.security_description": "Mật khẩu, passkey và tài khoản đăng nhập liên kết",
 	"settings.appearance_description": "Chọn cách ứng dụng hiển thị",
 	"settings.theme": "Chủ đề",
 	"profile.title": "Hồ sơ",

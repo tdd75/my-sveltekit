@@ -9,9 +9,6 @@
 		CardTitle
 	} from '#lib/components/ui/card/index.js';
 	import { AvatarUploader } from '#lib/components/app/avatar-uploader/index.js';
-	import { PasskeyList } from '#lib/components/app/passkey-list/index.js';
-	import LinkedAccounts from '#lib/components/app/linked-accounts.svelte';
-	import ChangePasswordCard from '#lib/components/app/change-password-card.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PhoneInput } from '#lib/components/app/phone-input/index.js';
@@ -25,6 +22,7 @@
 	import { createMutation } from '@tanstack/svelte-query';
 	import * as m from '#lib/paraglide/messages.js';
 	import SectionHeader from './section-header.svelte';
+	import { openSettings } from './settings-dialog.svelte.js';
 
 	/** Inside the settings dialog: a fixed header with a close button and a scrolling body. */
 	let { inDialog = false }: { inDialog?: boolean } = $props();
@@ -184,7 +182,13 @@
 			>
 				<LockKeyhole class="hidden size-5 shrink-0 text-amber-600 sm:block dark:text-amber-400" />
 				<p class="flex-1 text-sm">{m['profile.no_password']({})}</p>
-				<Button size="sm" href="#password">{m['profile.set_password']({})}</Button>
+				<Button
+					size="sm"
+					href={inDialog ? undefined : '#password'}
+					onclick={inDialog ? () => openSettings('security') : undefined}
+				>
+					{m['profile.set_password']({})}
+				</Button>
 			</div>
 		{/if}
 
@@ -261,12 +265,6 @@
 					</div>
 				</CardContent>
 			</Card>
-
-			<ChangePasswordCard />
-
-			<LinkedAccounts />
-
-			<PasskeyList />
 		</div>
 	{/if}
 </div>
