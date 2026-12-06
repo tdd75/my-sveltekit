@@ -1,11 +1,15 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
-	import { UserRound } from '@lucide/svelte';
+	import { SunMoon, UserRound } from '@lucide/svelte';
 	import ProfileContent from './profile-content.svelte';
+	import AppearanceContent from './appearance-content.svelte';
 	import { settingsDialog } from './settings-dialog.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	const sections = [{ id: 'profile', label: m['profile.title']({}), icon: UserRound }] as const;
+	const sections = [
+		{ id: 'profile', label: m['profile.title']({}), icon: UserRound },
+		{ id: 'appearance', label: m['nav.theme']({}), icon: SunMoon }
+	] as const;
 </script>
 
 <Dialog.Root bind:open={settingsDialog.open}>
@@ -40,6 +44,8 @@
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 				{#if settingsDialog.section === 'profile'}
 					<ProfileContent inDialog />
+				{:else if settingsDialog.section === 'appearance'}
+					<AppearanceContent />
 				{/if}
 			</div>
 		</Dialog.Content>

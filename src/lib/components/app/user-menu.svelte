@@ -1,21 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { DropdownMenu } from 'bits-ui';
-	import {
-		Check,
-		ChevronRight,
-		LogOut,
-		Monitor,
-		Moon,
-		Settings,
-		Sun,
-		SunMoon,
-		User
-	} from '@lucide/svelte';
-	import { MediaQuery } from 'svelte/reactivity';
+	import { LogOut, Settings, User } from '@lucide/svelte';
 	import { authService, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
-	import { themeStore, type ThemeMode } from '#lib/stores/theme.svelte.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
 	import { openSettings } from '#lib/components/app/settings-dialog/index.js';
@@ -26,15 +14,6 @@
 	const userProfile = $derived<UserProfile | null>(
 		authStore.isAuthenticated && userProfileQuery.data ? userProfileQuery.data : null
 	);
-
-	// No room beside the menu on phones, so the Appearance submenu opens below it.
-	const narrow = new MediaQuery('max-width: 767px');
-
-	const themeModes: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
-		{ value: 'light', label: m['nav.theme_light']({}), icon: Sun },
-		{ value: 'dark', label: m['nav.theme_dark']({}), icon: Moon },
-		{ value: 'system', label: m['nav.theme_system']({}), icon: Monitor }
-	];
 
 	const itemClass =
 		'relative flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50';
@@ -95,44 +74,6 @@
 				<Settings class="h-4 w-4" />
 				{m['nav.settings']({})}
 			</DropdownMenu.Item>
-		</div>
-		<div class="border-t p-1">
-			<DropdownMenu.Sub>
-				<DropdownMenu.SubTrigger
-					class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent"
-				>
-					<SunMoon class="h-4 w-4" />
-					<span class="flex-1">{m['nav.theme']({})}</span>
-					<ChevronRight class="h-4 w-4 text-muted-foreground" />
-				</DropdownMenu.SubTrigger>
-				<DropdownMenu.SubContent
-					class="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-					side={narrow.current ? 'bottom' : 'left'}
-					align={narrow.current ? 'end' : 'start'}
-					sideOffset={4}
-					collisionPadding={8}
-				>
-					<DropdownMenu.RadioGroup
-						value={themeStore.mode}
-						onValueChange={(mode) => themeStore.setMode(mode as ThemeMode)}
-					>
-						{#each themeModes as mode (mode.value)}
-							{@const Icon = mode.icon}
-							<DropdownMenu.RadioItem
-								value={mode.value}
-								closeOnSelect={false}
-								class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-							>
-								{#snippet children({ checked })}
-									<Icon class="h-4 w-4" />
-									<span class="flex-1">{mode.label}</span>
-									{#if checked}<Check class="h-4 w-4" />{/if}
-								{/snippet}
-							</DropdownMenu.RadioItem>
-						{/each}
-					</DropdownMenu.RadioGroup>
-				</DropdownMenu.SubContent>
-			</DropdownMenu.Sub>
 		</div>
 		<div class="border-t p-1">
 			<DropdownMenu.Item

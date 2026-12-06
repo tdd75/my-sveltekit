@@ -73,6 +73,8 @@
 	"forgot_password.back_to_login": "Back to sign in",
 	"forgot_password.error_generic": "Something went wrong. Please try again.",
 	"settings.title": "Settings",
+	"settings.appearance_description": "Choose how the app looks",
+	"settings.theme": "Theme",
 	"profile.title": "Profile",
 	"profile.description": "Manage your profile information",
 	"profile.avatar.title": "Profile photo",

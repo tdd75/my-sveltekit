@@ -1,4 +1,4 @@
-export type SettingsSection = 'profile';
+export type SettingsSection = 'profile' | 'appearance';
 
 /** Opens settings over the current page instead of navigating away. */
 export const settingsDialog = $state<{ open: boolean; section: SettingsSection }>({

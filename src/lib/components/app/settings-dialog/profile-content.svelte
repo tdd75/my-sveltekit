@@ -24,8 +24,7 @@
 	} from '#lib/hooks/use-user-profile.svelte.js';
 	import { createMutation } from '@tanstack/svelte-query';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Dialog } from 'bits-ui';
-	import { X } from '@lucide/svelte';
+	import SectionHeader from './section-header.svelte';
 
 	/** Inside the settings dialog: a fixed header with a close button and a scrolling body. */
 	let { inDialog = false }: { inDialog?: boolean } = $props();
@@ -135,36 +134,27 @@
 	}
 </script>
 
-<div
-	class={inDialog
-		? 'flex items-center justify-between gap-4 border-b px-4 py-3 sm:px-6 sm:py-4'
-		: 'mb-8 flex items-center justify-between gap-4'}
->
-	<div class="min-w-0">
-		{#if inDialog}
-			<h2 class="text-lg font-semibold sm:text-xl">{m['profile.title']({})}</h2>
-			<p class="mt-0.5 hidden text-sm text-muted-foreground sm:block">
-				{m['profile.description']({})}
-			</p>
-		{:else}
+{#snippet saveButton()}
+	<Button onclick={handleSave} disabled={saving || !hasChanges}>
+		{saving ? m['profile.saving_button']({}) : m['profile.save_button']({})}
+	</Button>
+{/snippet}
+
+{#if inDialog}
+	<SectionHeader
+		title={m['profile.title']({})}
+		description={m['profile.description']({})}
+		actions={saveButton}
+	/>
+{:else}
+	<div class="mb-8 flex items-center justify-between gap-4">
+		<div class="min-w-0">
 			<h1 class="text-3xl font-bold">{m['profile.title']({})}</h1>
 			<p class="mt-2 text-muted-foreground">{m['profile.description']({})}</p>
-		{/if}
+		</div>
+		{@render saveButton()}
 	</div>
-	<div class="flex shrink-0 items-center gap-2">
-		<Button onclick={handleSave} disabled={saving || !hasChanges}>
-			{saving ? m['profile.saving_button']({}) : m['profile.save_button']({})}
-		</Button>
-		{#if inDialog}
-			<Dialog.Close
-				class="flex size-9 items-center justify-center rounded-md hover:bg-accent"
-				aria-label={m['files.close']({})}
-			>
-				<X class="size-5" />
-			</Dialog.Close>
-		{/if}
-	</div>
-</div>
+{/if}
 
 <div class={inDialog ? 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6' : ''}>
 	{#if loading}
