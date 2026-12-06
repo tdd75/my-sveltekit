@@ -119,6 +119,8 @@
 	"files.delete": "Delete",
 	"files.search": "Search in Files",
 	"files.clear_search": "Clear search",
+	"files.all_types": "All types",
+	"files.type_filter": "File type",
 	"files.no_results": "Nothing matches “{query}”",
 	"files.empty": "No files yet. Drag files here or press New",
 	"files.error_failed": "Something went wrong with your files",

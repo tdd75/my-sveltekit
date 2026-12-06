@@ -38,6 +38,7 @@ export interface FileList {
 	items: StoredFile[];
 	count: number;
 	used_bytes: number;
+	extensions: string[];
 	quota_bytes: number | null;
 }
 
@@ -63,7 +64,8 @@ export const fileService = {
 		pageSize = 20,
 		orderBy: FileOrder | '' = '',
 		name = '',
-		folderId: number | null = null
+		folderId: number | null = null,
+		ext = ''
 	): Promise<FileList> {
 		const params = new URLSearchParams({
 			page: String(page),
@@ -71,7 +73,8 @@ export const fileService = {
 			order_by: orderBy || '-created_at'
 		});
 		if (name.trim()) params.set('name', name.trim());
-		else if (folderId !== null) params.set('folder_id', String(folderId));
+		if (ext) params.set('ext', ext);
+		if (!name.trim() && !ext && folderId !== null) params.set('folder_id', String(folderId));
 		return json(await apiClient.get(`/api/v1/file/?${params}`));
 	},
 

@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Selection } from '#lib/selection.svelte.js';
-	import { Dialog } from 'bits-ui';
+	import { Dialog, DropdownMenu } from 'bits-ui';
 	import { formatBytes } from '#lib/utils.js';
 	import { canStoreFiles } from '#lib/services/auth.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
@@ -31,7 +31,9 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		BookOpen,
+		Check,
 		CheckCircle2,
+		ChevronDown,
 		ChevronRight,
 		Download,
 		Eye,
@@ -92,6 +94,9 @@
 	let folders = $state<Folder[]>([]);
 	let count = $state(0);
 	let query = $state('');
+	// File extension filter; like a search, it looks in every folder.
+	let ext = $state('');
+	let extensions = $state<string[]>([]);
 	let path = $state<{ id: number; name: string }[]>([]);
 	let loading = $state(true);
 	let loadingMore = $state(false);
@@ -131,7 +136,7 @@
 		const value = Number(page.url.searchParams.get('folder'));
 		return Number.isInteger(value) && value > 0 ? value : null;
 	});
-	const searching = $derived(query.trim() !== '');
+	const searching = $derived(query.trim() !== '' || ext !== '');
 
 	function fileEntry(file: StoredFile): Entry {
 		return { kind: 'file', key: `f${file.id}`, id: file.id, name: file.name, file };
@@ -187,14 +192,15 @@
 		error = '';
 		try {
 			const [list, dirs] = await Promise.all([
-				fileService.list(1, pageSize, order, query, folderId),
-				folderService.list(folderId, query)
+				fileService.list(1, pageSize, order, query, folderId, ext),
+				listFolders()
 			]);
 			if (id !== loadId) return;
 			files = list.items;
 			folders = dirs;
 			count = list.count;
 			usedBytes = list.used_bytes;
+			extensions = list.extensions;
 			quotaBytes = list.quota_bytes;
 		} catch (err) {
 			if (id === loadId) error = message(err);
@@ -215,14 +221,15 @@
 			try {
 				const size = Math.max(1, Math.ceil(files.length / pageSize)) * pageSize;
 				const [list, dirs] = await Promise.all([
-					fileService.list(1, size, order, query, folderId),
-					folderService.list(folderId, query)
+					fileService.list(1, size, order, query, folderId, ext),
+					listFolders()
 				]);
 				if (id !== loadId || run !== refreshId) return;
 				files = list.items;
 				folders = dirs;
 				count = list.count;
 				usedBytes = list.used_bytes;
+				extensions = list.extensions;
 				quotaBytes = list.quota_bytes;
 				const keys = new Set([
 					...dirs.map((d) => `d${d.id}`),
@@ -260,7 +267,8 @@
 				pageSize,
 				order,
 				query,
-				folderId
+				folderId,
+				ext
 			);
 			if (id !== loadId) return;
 			const known = new Set(files.map((file) => file.id));
@@ -287,6 +295,16 @@
 		query = value;
 		clearTimeout(searchTimer);
 		searchTimer = setTimeout(load, 300);
+	}
+
+	function listFolders() {
+		return ext ? Promise.resolve([]) : folderService.list(folderId, query);
+	}
+
+	function filterBy(value: string) {
+		if (value === ext) return;
+		ext = value;
+		load();
 	}
 
 	function clearSearch() {
@@ -877,6 +895,7 @@
 		untrack(() => {
 			clearTimeout(searchTimer);
 			query = '';
+			ext = '';
 			load();
 			loadPath(id);
 		});
@@ -1084,6 +1103,34 @@
 				</button>
 			{/if}
 		</label>
+		{#if extensions.length > 0 || ext}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger
+					class="flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none {ext
+						? 'border-primary/60 bg-primary/10 font-medium'
+						: ''}"
+					aria-label={m['files.type_filter']({})}
+				>
+					{ext ? `.${ext}` : m['files.all_types']({})}
+					<ChevronDown class="size-3.5 text-muted-foreground" />
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content
+					class="z-50 max-h-72 min-w-36 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+					sideOffset={5}
+					align="end"
+				>
+					{#each ['', ...extensions] as value (value)}
+						<DropdownMenu.Item
+							class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+							onSelect={() => filterBy(value)}
+						>
+							<span class="flex-1">{value ? `.${value}` : m['files.all_types']({})}</span>
+							{#if value === ext}<Check class="size-4" />{/if}
+						</DropdownMenu.Item>
+					{/each}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
 		<Button
 			variant="outline"
 			size="icon"
@@ -1215,7 +1262,7 @@
 			<FolderIcon class="size-14 opacity-40" />
 			<p>
 				{#if searching}
-					{m['files.no_results']({ query: query.trim() })}
+					{m['files.no_results']({ query: query.trim() || `.${ext}` })}
 				{:else if folderId !== null}
 					{m['files.folder_empty']({})}
 				{:else}

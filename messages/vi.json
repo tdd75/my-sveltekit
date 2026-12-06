@@ -119,6 +119,8 @@
 	"files.delete": "Xoá",
 	"files.search": "Tìm trong Tệp",
 	"files.clear_search": "Xoá tìm kiếm",
+	"files.all_types": "Mọi loại",
+	"files.type_filter": "Loại file",
 	"files.no_results": "Không có gì khớp với “{query}”",
 	"files.empty": "Chưa có tệp nào. Kéo tệp vào đây hoặc bấm Mới",
 	"files.error_failed": "Có lỗi xảy ra với tệp của bạn",
