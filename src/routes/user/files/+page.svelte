@@ -1254,11 +1254,12 @@
 							<FolderIcon class="size-4 shrink-0 text-muted-foreground" />
 							<button
 								type="button"
-								class="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left break-words hover:underline sm:truncate"
+								class="min-w-0 flex-1 cursor-pointer text-left hover:underline"
 								title={entry.name}
 								onclick={() => open(entry)}
 							>
-								{entry.name}
+								<!-- Safari ignores line-clamp on a button itself. -->
+								<span class="line-clamp-2 break-words sm:line-clamp-1">{entry.name}</span>
 							</button>
 							{@render moreButton(entry)}
 						</div>
@@ -1285,14 +1286,14 @@
 							class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
 						>
 							{@render itemCheckbox(entry, active)}
-							<Icon class="mt-0.5 size-4 shrink-0 text-muted-foreground sm:mt-0" />
+							<Icon class="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
 							<button
 								type="button"
-								class="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left text-sm font-medium break-words hover:underline sm:truncate"
+								class="min-w-0 flex-1 cursor-pointer text-left text-sm font-medium hover:underline"
 								title={file.name}
 								onclick={() => open(entry)}
 							>
-								{file.name}
+								<span class="line-clamp-2 break-words sm:line-clamp-1">{file.name}</span>
 							</button>
 							{#if file.share_token}
 								<span title={m['files.shared']({})}>
