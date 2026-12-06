@@ -1350,11 +1350,12 @@
 										aria-label={m['files.open']({})}
 										onclick={() => open(entry)}
 									></button>
-									<span
-										class="absolute top-2 left-2 z-10 flex rounded-md bg-background/80 p-1 sm:hidden"
-									>
-										{@render itemCheckbox(entry, active)}
-									</span>
+									<!-- A wider label so the box is easy to tap. -->
+									<label class="absolute top-0 left-0 z-10 flex cursor-pointer p-2.5 sm:hidden">
+										<span class="flex rounded-md bg-background/80 p-1">
+											{@render itemCheckbox(entry, active)}
+										</span>
+									</label>
 									{#if thumbnailOf(file)}
 										<img
 											src={thumbnailOf(file)}
