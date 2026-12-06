@@ -1292,7 +1292,6 @@
 								<span
 									class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
 								>
-									{@render itemCheckbox(entry, active)}
 									<Icon class="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
 									<button
 										type="button"
@@ -1312,6 +1311,9 @@
 								<span
 									class="relative order-1 flex aspect-square items-center justify-center overflow-hidden bg-muted/60 sm:order-2 sm:mx-2 sm:mb-2 sm:aspect-[4/3] sm:rounded-md"
 								>
+									<span class="absolute top-2 left-2 z-10 flex rounded-md bg-background/80 p-1">
+										{@render itemCheckbox(entry, active)}
+									</span>
 									{#if thumbnailOf(file)}
 										<img
 											src={thumbnailOf(file)}
