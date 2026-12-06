@@ -936,7 +936,11 @@
 {/snippet}
 
 {#snippet nameCell(entry: Entry)}
-	<span class="flex min-w-0 items-center gap-3">
+	<button
+		type="button"
+		class="group flex w-full min-w-0 cursor-pointer items-center gap-3 text-left"
+		onclick={() => open(entry)}
+	>
 		<span
 			class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted"
 		>
@@ -957,13 +961,7 @@
 		</span>
 		<span class="min-w-0">
 			<span class="flex items-center gap-1.5">
-				<button
-					type="button"
-					class="cursor-pointer truncate font-medium hover:underline"
-					onclick={() => open(entry)}
-				>
-					{entry.name}
-				</button>
+				<span class="truncate font-medium group-hover:underline">{entry.name}</span>
 				{#if entry.kind === 'file' && entry.file.share_token}
 					<span title={m['files.shared']({})}>
 						<Link2 class="size-3.5 shrink-0 text-primary" />
@@ -976,7 +974,7 @@
 					: `${formatBytes(entry.file.size)} · ${formatDate(entry.file.created_at)}`}
 			</span>
 		</span>
-	</span>
+	</button>
 {/snippet}
 
 {#snippet createdCell(entry: Entry)}
@@ -1311,6 +1309,12 @@
 								<span
 									class="relative order-1 flex aspect-square items-center justify-center overflow-hidden bg-muted/60 sm:order-2 sm:mx-2 sm:mb-2 sm:aspect-[4/3] sm:rounded-md"
 								>
+									<button
+										type="button"
+										class="absolute inset-0 cursor-pointer"
+										aria-label={m['files.open']({})}
+										onclick={() => open(entry)}
+									></button>
 									<span class="absolute top-2 left-2 z-10 flex rounded-md bg-background/80 p-1">
 										{@render itemCheckbox(entry, active)}
 									</span>
