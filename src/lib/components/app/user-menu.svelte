@@ -1,17 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { DropdownMenu } from 'bits-ui';
-	import {
-		Check,
-		ChevronRight,
-		LockKeyhole,
-		LogOut,
-		Monitor,
-		Moon,
-		Sun,
-		SunMoon,
-		User
-	} from '@lucide/svelte';
+	import { Check, ChevronRight, LogOut, Monitor, Moon, Sun, SunMoon, User } from '@lucide/svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { authService, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
@@ -19,6 +9,7 @@
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { displayName } from '#lib/utils.js';
 
 	const userProfileQuery = useUserProfile();
 	const userProfile = $derived<UserProfile | null>(
@@ -44,9 +35,7 @@
 	}
 
 	function getDisplayName(profile: UserProfile | null): string {
-		if (!profile) return '';
-		const name = `${profile.first_name || ''} ${profile.last_name || ''}`.trim();
-		return name || profile.email;
+		return profile ? displayName(profile) : '';
 	}
 </script>
 
@@ -83,11 +72,9 @@
 						<p class="truncate text-sm font-medium" title={getDisplayName(userProfile)}>
 							{getDisplayName(userProfile)}
 						</p>
-						{#if getDisplayName(userProfile) !== userProfile.email}
-							<p class="truncate text-xs text-muted-foreground" title={userProfile.email}>
-								{userProfile.email}
-							</p>
-						{/if}
+						<p class="truncate text-xs text-muted-foreground" title={userProfile.email}>
+							{userProfile.email}
+						</p>
 					</div>
 				</div>
 			</div>
@@ -96,12 +83,6 @@
 			<DropdownMenu.Item class={itemClass} onclick={() => goto('/user/profile')}>
 				<User class="h-4 w-4" />
 				{m['nav.profile']({})}
-			</DropdownMenu.Item>
-			<DropdownMenu.Item class={itemClass} onclick={() => goto('/user/change-password')}>
-				<LockKeyhole class="h-4 w-4" />
-				{userProfile?.has_password === false
-					? m['profile.set_password']({})
-					: m['nav.change_password']({})}
 			</DropdownMenu.Item>
 		</div>
 		<div class="border-t p-1">

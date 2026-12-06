@@ -1,6 +1,7 @@
 // Authentication service for API calls
 import * as m from '#lib/paraglide/messages.js';
-import { withRecaptcha } from '#lib/services/recaptcha.js';
+import { session } from '#lib/stores/session.svelte.js';
+import { withTurnstile } from '#lib/services/turnstile.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 import { API_BASE_URL } from './api-url';
@@ -17,6 +18,8 @@ export class HttpError extends Error {
 export interface LoginRequest {
 	email: string;
 	password: string;
+	/** Stay signed in after the browser closes. */
+	remember?: boolean;
 }
 
 export interface RegisterRequest {
@@ -60,6 +63,7 @@ export interface ApiError {
 export interface UserProfile {
 	id: number;
 	email: string;
+	display_name?: string;
 	first_name?: string;
 	last_name?: string;
 	phone?: string;
@@ -81,6 +85,7 @@ export function canStoreFiles(profile: UserProfile | null | undefined): boolean 
 }
 
 export interface UpdateProfileRequest {
+	display_name?: string;
 	first_name?: string;
 	last_name?: string;
 	phone?: string;
@@ -105,7 +110,7 @@ class AuthService {
 	async login(data: LoginRequest): Promise<void> {
 		const response = await fetch(`${API_BASE_URL}/api/v1/auth/login/`, {
 			method: 'POST',
-			headers: await withRecaptcha(withApiHeaders({ 'Content-Type': 'application/json' }), 'login'),
+			headers: await withTurnstile(withApiHeaders({ 'Content-Type': 'application/json' }), 'login'),
 			credentials: 'include', // Important: send cookies
 			body: JSON.stringify(data)
 		});
@@ -121,7 +126,7 @@ class AuthService {
 	async register(data: RegisterRequest): Promise<void> {
 		const response = await fetch(`${API_BASE_URL}/api/v1/auth/register/`, {
 			method: 'POST',
-			headers: await withRecaptcha(
+			headers: await withTurnstile(
 				withApiHeaders({ 'Content-Type': 'application/json' }),
 				'register'
 			),
@@ -140,7 +145,7 @@ class AuthService {
 	async forgotPassword(data: ForgotPasswordRequest): Promise<void> {
 		const response = await fetch(`${API_BASE_URL}/api/v1/auth/forgot-password/`, {
 			method: 'POST',
-			headers: await withRecaptcha(
+			headers: await withTurnstile(
 				withApiHeaders({ 'Content-Type': 'application/json' }),
 				'forgot_password'
 			),
@@ -172,7 +177,7 @@ class AuthService {
 	async resendVerification(email: string): Promise<void> {
 		const response = await fetch(`${API_BASE_URL}/api/v1/auth/resend-verification/`, {
 			method: 'POST',
-			headers: await withRecaptcha(
+			headers: await withTurnstile(
 				withApiHeaders({ 'Content-Type': 'application/json' }),
 				'resend_verification'
 			),
@@ -228,7 +233,7 @@ class AuthService {
 			credentials: 'include',
 			body: JSON.stringify({})
 		});
-		if (!response.ok) throw new HttpError('Failed to refresh token', response.status);
+		if (!response.ok) throw new HttpError(m['session.ended']({}), response.status);
 	}
 
 	// Logout - clear cookies on backend
@@ -322,8 +327,8 @@ class AuthService {
 			try {
 				await this.refreshAccessToken();
 			} catch (error) {
-				// Only a rejected session signs out; a network or server error (e.g. mid-deploy) doesn't.
-				if (error instanceof HttpError && error.status < 500) await this.logout();
+				// A rejected session asks the user to sign in again; a network or server error (e.g. mid-deploy) is just thrown.
+				if (error instanceof HttpError && error.status < 500) session.ended = true;
 				throw error;
 			}
 			response = await fetch(url, fetchOptions);

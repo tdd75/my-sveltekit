@@ -1,7 +1,7 @@
 <script lang="ts">
+	import { TurnstileCheck } from '#lib/components/app/turnstile/index.js';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
-	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
 	import { goto } from '$app/navigation';
 	import { onDestroy } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -274,6 +274,7 @@
 
 			<CardFooter class="flex flex-col space-y-4 px-6 pb-6">
 				{#if step === 'email'}
+					<TurnstileCheck action="forgot_password" />
 					<Button
 						type="submit"
 						form="email-form"
@@ -305,9 +306,6 @@
 				>
 					{m['forgot_password.back_to_login']({})}
 				</a>
-				{#if step === 'email'}
-					<RecaptchaNotice />
-				{/if}
 			</CardFooter>
 		{/if}
 	</Card>

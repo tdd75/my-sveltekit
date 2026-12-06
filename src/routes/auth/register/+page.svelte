@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { TurnstileCheck } from '#lib/components/app/turnstile/index.js';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
-	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
+	import { LegalConsent } from '#lib/components/app/legal/index.js';
 	import { VerifyEmailCode } from '#lib/components/app/verify-email-code/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -145,6 +146,8 @@
 					</div>
 				</CardContent>
 				<CardFooter class="flex flex-col space-y-4 px-6 pb-6">
+					<TurnstileCheck action="register" />
+					<LegalConsent />
 					<Button type="submit" class="w-full" disabled={loading || !hydrated.current}>
 						{loading ? m['register.button_loading']({}) : m['register.button_register']({})}
 					</Button>
@@ -159,7 +162,6 @@
 						</a>
 					</p>
 					<GoogleButton />
-					<RecaptchaNotice />
 				</CardFooter>
 			</form>
 		</Card>

@@ -7,6 +7,7 @@ export type Role = 'admin' | 'user';
 export interface ManagedUser {
 	id: number;
 	email: string;
+	display_name?: string | null;
 	first_name?: string | null;
 	last_name?: string | null;
 	phone?: string | null;

@@ -3,7 +3,13 @@
 	import { Dialog } from 'bits-ui';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
-	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
+	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
+	import SortHeader from '#lib/components/app/sort-header.svelte';
+	import {
+		UserDirectory,
+		UserIdentity,
+		type Sort
+	} from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { userService, type ManagedUser } from '#lib/services/user.js';
 	import { formatBytes } from '#lib/utils.js';
@@ -16,21 +22,21 @@
 	const columns = 'minmax(0,1fr) 14rem 6rem 6rem 11rem';
 
 	let directory = $state<ReturnType<typeof UserDirectory>>();
-	let editing = $state<ManagedUser | null>(null);
+	let editing = $state<ManagedUser[] | null>(null);
 	let mode = $state<'default' | 'custom'>('default');
 	let size = $state(2);
 	let unit = $state(GB);
 	let error = $state('');
 	let saving = $state(false);
 
-	function edit(user: ManagedUser) {
-		const custom = user.storage_quota_bytes;
-		const bytes = custom ?? user.storage?.quota_bytes ?? 2 * GB;
+	function edit(users: ManagedUser[]) {
+		const custom = users.length === 1 ? users[0].storage_quota_bytes : null;
+		const bytes = custom ?? users[0].storage?.quota_bytes ?? 2 * GB;
 		mode = custom == null ? 'default' : 'custom';
 		unit = bytes >= GB ? GB : MB;
 		size = Math.round((bytes / unit) * 10) / 10;
 		error = '';
-		editing = user;
+		editing = users;
 	}
 
 	async function save(event: SubmitEvent) {
@@ -43,9 +49,17 @@
 		saving = true;
 		try {
 			const bytes = mode === 'custom' ? Math.round(size * unit) : null;
-			directory?.replace(await userService.setQuota(editing.id, bytes));
+			if (editing.length === 1) {
+				directory?.replace(await userService.setQuota(editing[0].id, bytes));
+				directory?.notify(m['admin.updated']({}));
+			} else {
+				await directory?.runBulk(
+					editing,
+					(user) => userService.setQuota(user.id, bytes),
+					(count) => m['admin.bulk_updated']({ count })
+				);
+			}
 			editing = null;
-			directory?.notify(m['admin.updated']({}));
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
 		} finally {
@@ -56,8 +70,8 @@
 
 <PageTitle parts={[m['admin.storage_title']({}), m['admin.panel']({})]} />
 
-{#snippet head()}
-	<span>{m['admin.user']({})}</span>
+{#snippet head(sort: Sort)}
+	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
 	<span>{m['admin.used']({})}</span>
 	<span>{m['admin.files']({})}</span>
 	<span>{m['admin.share_links']({})}</span>
@@ -98,11 +112,15 @@
 				? m['admin.quota_default']({})
 				: m['admin.quota_custom']({})}
 		</span>
-		<Button variant="outline" size="sm" onclick={() => edit(user)}>
+		<Button variant="outline" size="sm" onclick={() => edit([user])}>
 			<Pencil class="size-3.5" />
 			{m['admin.edit_quota']({})}
 		</Button>
 	</div>
+{/snippet}
+
+{#snippet bulk(users: ManagedUser[])}
+	<SelectionBarAction label={m['admin.edit_quota']({})} icon={Pencil} onclick={() => edit(users)} />
 {/snippet}
 
 <UserDirectory
@@ -113,6 +131,7 @@
 	{columns}
 	{head}
 	{row}
+	{bulk}
 />
 
 <Dialog.Root open={editing !== null} onOpenChange={(open) => !open && (editing = null)}>
@@ -124,7 +143,9 @@
 			{#if editing}
 				<Dialog.Title class="text-lg font-semibold">{m['admin.quota_title']({})}</Dialog.Title>
 				<Dialog.Description class="mt-1 truncate text-sm text-muted-foreground">
-					{editing.email}
+					{editing.length === 1
+						? editing[0].email
+						: m['admin.quota_for_users']({ count: editing.length })}
 				</Dialog.Description>
 				<form class="mt-4 space-y-4" onsubmit={save}>
 					<div class="grid gap-3" role="radiogroup">

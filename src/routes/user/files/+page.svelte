@@ -3,7 +3,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { MediaQuery, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Dialog } from 'bits-ui';
 	import { formatBytes } from '#lib/utils.js';
 	import { canStoreFiles } from '#lib/services/auth.js';
@@ -16,6 +16,8 @@
 		type MenuState
 	} from '#lib/components/app/context-menu/index.js';
 	import { MoveDialog } from '#lib/components/app/move-dialog/index.js';
+	import { SelectionBar, SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
+	import SortHeader from '#lib/components/app/sort-header.svelte';
 	import {
 		fileService,
 		folderService,
@@ -86,7 +88,6 @@
 	}
 
 	const pageSize = 48;
-	const dragType = 'application/x-files-move';
 
 	let files = $state<StoredFile[]>([]);
 	let folders = $state<Folder[]>([]);
@@ -104,7 +105,6 @@
 	let pending = $state<PendingUpload[]>([]);
 	let onlyFailed = $state(false);
 	const selected = new SvelteSet<string>();
-	let anchor: string | null = null;
 	let view = $state<View>('grid');
 	let order = $state<FileOrder>('-created_at');
 	let notice = $state('');
@@ -131,11 +131,8 @@
 	let saving = $state(false);
 	let moving = $state(false);
 	let confirmingDelete = $state(false);
-	let dragging = $state(false);
-	let dropTarget = $state<string | null>(null);
-	// Touch: tap opens, long press selects and dragging extends it. Mouse: click selects and double click opens.
-	let touchInput = false;
-	const finePointer = new MediaQuery('pointer: fine');
+	// Items the open menu or dialog acts on: the selection, or one item from its menu.
+	let acting = $state<Entry[]>([]);
 
 	const folderId = $derived.by(() => {
 		const value = Number(page.url.searchParams.get('folder'));
@@ -173,7 +170,6 @@
 	const failed = $derived(pending.filter((item) => item.error).length);
 	const showFailed = $derived(onlyFailed && failed > 0);
 	const shownUploads = $derived(showFailed ? pending.filter((item) => item.error) : pending);
-	const dialogOpen = $derived(naming !== null || moving || confirmingDelete || previewing !== null);
 
 	function message(err: unknown) {
 		return err instanceof Error ? err.message : String(err);
@@ -193,7 +189,6 @@
 		loading = true;
 		loadingMore = false;
 		selected.clear();
-		anchor = null;
 		error = '';
 		try {
 			const [list, dirs] = await Promise.all([
@@ -286,6 +281,8 @@
 		remember('files.view', next);
 	}
 
+	const setSortOrder = (next: string) => setOrder(next as FileOrder);
+
 	function setOrder(next: FileOrder) {
 		order = next;
 		remember('files.order', next);
@@ -298,66 +295,26 @@
 
 	// Selection
 
-	function selectOnly(key: string) {
-		selected.clear();
-		selected.add(key);
+	let anchor: string | null = null;
+
+	function toggle(event: MouseEvent, key: string) {
+		const on = !selected.has(key);
+		const from = event.shiftKey && anchor ? entries.findIndex((entry) => entry.key === anchor) : -1;
+		const to = entries.findIndex((entry) => entry.key === key);
+		const range =
+			from < 0
+				? [key]
+				: entries.slice(Math.min(from, to), Math.max(from, to) + 1).map((entry) => entry.key);
+		for (const item of range) {
+			if (on) selected.add(item);
+			else selected.delete(item);
+		}
 		anchor = key;
-	}
-
-	function toggle(key: string) {
-		if (selected.has(key)) selected.delete(key);
-		else selected.add(key);
-		anchor = key;
-	}
-
-	/** Shift+click: everything between the last clicked item and this one. */
-	function selectRange(key: string, keep: boolean) {
-		const keys = entries.map((entry) => entry.key);
-		const from = keys.indexOf(anchor ?? key);
-		const to = keys.indexOf(key);
-		if (!keep) selected.clear();
-		const [start, end] = from === -1 ? [to, to] : [Math.min(from, to), Math.max(from, to)];
-		for (const item of keys.slice(start, end + 1)) selected.add(item);
-	}
-
-	function selectAll() {
-		for (const entry of entries) selected.add(entry.key);
 	}
 
 	function toggleAll() {
 		if (selected.size === entries.length) selected.clear();
-		else selectAll();
-	}
-
-	function onItemClick(event: MouseEvent, entry: Entry) {
-		// Keyboard activation is handled in onItemKeydown.
-		if (event.detail === 0) return;
-		if (touchInput) {
-			if (selecting) toggle(entry.key);
-			else open(entry);
-		} else if (event.shiftKey) selectRange(entry.key, event.metaKey || event.ctrlKey);
-		else if (event.metaKey || event.ctrlKey) toggle(entry.key);
-		else selectOnly(entry.key);
-	}
-
-	function onItemKeydown(event: KeyboardEvent, entry: Entry) {
-		if (event.target !== event.currentTarget) return;
-		if (event.key === 'Enter') {
-			event.preventDefault();
-			open(entry);
-		} else if (event.key === ' ') {
-			event.preventDefault();
-			if (event.shiftKey) selectRange(entry.key, true);
-			else toggle(entry.key);
-		}
-	}
-
-	/** Clicking empty space clears the selection, as in a file manager. */
-	function onBackgroundClick(event: MouseEvent) {
-		const target = event.target as Element;
-		if (!target.closest('[data-item], button, a, input, select, label, [role="toolbar"]')) {
-			selected.clear();
-		}
+		else for (const entry of entries) selected.add(entry.key);
 	}
 
 	function open(entry: Entry) {
@@ -367,24 +324,30 @@
 
 	// Menus
 
-	function selectionMenu(): MenuEntry[] {
-		const items = selectedEntries;
+	function actOn(items: Entry[], action: () => void) {
+		return () => {
+			acting = items;
+			action();
+		};
+	}
+
+	function itemMenu(items: Entry[]): MenuEntry[] {
 		const remove: MenuEntry = {
 			label: m['files.delete']({}),
 			icon: Trash2,
 			danger: true,
-			onSelect: () => (confirmingDelete = true)
+			onSelect: actOn(items, () => (confirmingDelete = true))
 		};
 		const move: MenuEntry = {
 			label: m['files.move']({}),
 			icon: FolderInput,
-			onSelect: () => (moving = true)
+			onSelect: actOn(items, () => (moving = true))
 		};
 		const download: MenuEntry = {
 			label: m['files.download']({}),
 			icon: Download,
 			disabled: zipProgress?.status === 'running',
-			onSelect: downloadSelected
+			onSelect: () => downloadEntries(items)
 		};
 		if (items.length !== 1) return [download, move, 'separator', remove];
 
@@ -448,27 +411,9 @@
 		menu = { x: rect.left, y: rect.bottom + 4, entries };
 	}
 
-	function onItemContextMenu(event: MouseEvent, entry: Entry) {
-		// A touch long press selects instead.
-		if (event.defaultPrevented) return;
-		event.preventDefault();
-		event.stopPropagation();
-		if (!selected.has(entry.key)) selectOnly(entry.key);
-		menu = { x: event.clientX, y: event.clientY, entries: selectionMenu() };
-	}
-
-	function onBackgroundContextMenu(event: MouseEvent) {
-		const target = event.target as Element;
-		if (event.defaultPrevented || target.closest('input, textarea, a, [role="menu"]')) return;
-		event.preventDefault();
-		selected.clear();
-		menu = { x: event.clientX, y: event.clientY, entries: newMenu() };
-	}
-
 	function onMoreClick(event: MouseEvent, entry: Entry) {
 		event.stopPropagation();
-		if (!selected.has(entry.key)) selectOnly(entry.key);
-		openMenuBelow(event.currentTarget as HTMLElement, selectionMenu());
+		openMenuBelow(event.currentTarget as HTMLElement, itemMenu([entry]));
 	}
 
 	// Naming
@@ -505,7 +450,6 @@
 			if (entry === null) {
 				const folder = await folderService.create(name, folderId);
 				if (!searching) folders = [...folders, folder];
-				selectOnly(`d${folder.id}`);
 				showNotice(m['files.folder_created']({}));
 			} else if (entry.kind === 'folder') {
 				const folder = await folderService.rename(entry.id, name);
@@ -561,15 +505,15 @@
 
 	// Moving
 
-	function selectedIds() {
+	function idsOf(items: Entry[]) {
 		return {
-			fileIds: selectedEntries.filter((entry) => entry.kind === 'file').map((entry) => entry.id),
-			folderIds: selectedEntries.filter((entry) => entry.kind === 'folder').map((entry) => entry.id)
+			fileIds: items.filter((entry) => entry.kind === 'file').map((entry) => entry.id),
+			folderIds: items.filter((entry) => entry.kind === 'folder').map((entry) => entry.id)
 		};
 	}
 
-	async function moveSelected(target: { id: number | null; name: string }) {
-		const { fileIds, folderIds } = selectedIds();
+	async function moveActing(target: { id: number | null; name: string }) {
+		const { fileIds, folderIds } = idsOf(acting);
 		if (target.id !== null && folderIds.includes(target.id)) return;
 		error = '';
 		try {
@@ -579,61 +523,11 @@
 				folders = folders.filter((folder) => !folderIds.includes(folder.id));
 				count -= fileIds.length;
 			}
-			selected.clear();
+			for (const entry of acting) selected.delete(entry.key);
 			showNotice(m['files.moved']({ name: target.name }));
 		} catch (err) {
 			error = message(err);
 		}
-	}
-
-	function onItemDragStart(event: DragEvent, entry: Entry) {
-		if (!selected.has(entry.key)) selectOnly(entry.key);
-		event.dataTransfer?.setData(dragType, entry.key);
-		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
-		dragging = true;
-	}
-
-	function onItemDragEnd() {
-		dragging = false;
-		dropTarget = null;
-	}
-
-	/** Lets selected items be dropped on a folder or breadcrumb. */
-	function dropZone(
-		node: HTMLElement,
-		target: { key: string; id: number | null; name: string; disabled?: boolean }
-	) {
-		const accepts = (event: DragEvent) =>
-			dragging && !target.disabled && !!event.dataTransfer?.types.includes(dragType);
-		const over = (event: DragEvent) => {
-			if (!accepts(event)) return;
-			event.preventDefault();
-			event.dataTransfer!.dropEffect = 'move';
-			dropTarget = target.key;
-		};
-		const leave = () => {
-			if (dropTarget === target.key) dropTarget = null;
-		};
-		const drop = (event: DragEvent) => {
-			if (!accepts(event)) return;
-			event.preventDefault();
-			event.stopPropagation();
-			onItemDragEnd();
-			moveSelected({ id: target.id, name: target.name });
-		};
-		node.addEventListener('dragover', over);
-		node.addEventListener('dragleave', leave);
-		node.addEventListener('drop', drop);
-		return {
-			update(next: typeof target) {
-				target = next;
-			},
-			destroy() {
-				node.removeEventListener('dragover', over);
-				node.removeEventListener('dragleave', leave);
-				node.removeEventListener('drop', drop);
-			}
-		};
 	}
 
 	// Uploading
@@ -857,143 +751,6 @@
 		for (const item of pending.filter((entry) => entry.error)) retryUpload(item);
 	}
 
-	/** Photo-picker style: after a long press, dragging selects or deselects the items passed over. */
-	let dragSelect: {
-		keys: string[];
-		from: number;
-		add: boolean;
-		before: Record<string, boolean>;
-	} | null = null;
-
-	function startDragSelect(key: string) {
-		const keys = entries.map((entry) => entry.key);
-		const before: Record<string, boolean> = {};
-		for (const item of selected) before[item] = true;
-		dragSelect = { keys, from: keys.indexOf(key), add: !selected.has(key), before };
-		dragSelectTo(key);
-	}
-
-	function dragSelectTo(key: string) {
-		if (!dragSelect) return;
-		const { keys, from, add, before } = dragSelect;
-		const to = keys.indexOf(key);
-		if (from === -1 || to === -1) return;
-		const [start, end] = [Math.min(from, to), Math.max(from, to)];
-		keys.forEach((item, index) => {
-			const on = index >= start && index <= end ? add : before[item];
-			if (on) selected.add(item);
-			else selected.delete(item);
-		});
-		anchor = key;
-	}
-
-	function scrollParent(node: HTMLElement): Element {
-		for (let el = node.parentElement; el; el = el.parentElement) {
-			const { overflowY } = getComputedStyle(el);
-			if (/(auto|scroll)/.test(overflowY) && el.scrollHeight > el.clientHeight) return el;
-		}
-		return document.scrollingElement ?? document.documentElement;
-	}
-
-	/** A 500ms touch hold selects the item and starts drag selection; the click that ends the hold is swallowed. */
-	function longPress(node: HTMLElement, key: string) {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let fired = false;
-		let touch = false;
-		let dragging = false;
-		let origin = { x: 0, y: 0 };
-		let point = { x: 0, y: 0 };
-		let frame = 0;
-		const cancel = () => clearTimeout(timer);
-		const hit = () => {
-			const item = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-item]');
-			if (item?.dataset.item) dragSelectTo(item.dataset.item);
-		};
-		// Scrolls while the finger rests near the top or bottom edge.
-		const autoScroll = () => {
-			if (!dragging) return;
-			const scroller = scrollParent(node);
-			const rect =
-				scroller === document.scrollingElement
-					? { top: 0, bottom: window.innerHeight }
-					: scroller.getBoundingClientRect();
-			const edge = 64;
-			const speed =
-				point.y < rect.top + edge
-					? -Math.ceil((rect.top + edge - point.y) / 4)
-					: point.y > rect.bottom - edge
-						? Math.ceil((point.y - rect.bottom + edge) / 4)
-						: 0;
-			if (speed) {
-				scroller.scrollBy(0, speed);
-				hit();
-			}
-			frame = requestAnimationFrame(autoScroll);
-		};
-		const stop = () => {
-			dragging = false;
-			cancelAnimationFrame(frame);
-			dragSelect = null;
-		};
-		const down = (event: PointerEvent) => {
-			if (event.button !== 0) return;
-			fired = false;
-			touch = event.pointerType !== 'mouse';
-			if (!touch) return;
-			origin = point = { x: event.clientX, y: event.clientY };
-			timer = setTimeout(() => {
-				fired = true;
-				dragging = true;
-				navigator.vibrate?.(30);
-				startDragSelect(key);
-				frame = requestAnimationFrame(autoScroll);
-			}, 500);
-		};
-		const move = (event: PointerEvent) => {
-			if (Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 10) cancel();
-		};
-		const touchMove = (event: TouchEvent) => {
-			if (!dragging) return;
-			if (event.cancelable) event.preventDefault();
-			const finger = event.touches[0];
-			point = { x: finger.clientX, y: finger.clientY };
-			hit();
-		};
-		const click = (event: MouseEvent) => {
-			if (!fired) return;
-			fired = false;
-			event.stopPropagation();
-			event.preventDefault();
-		};
-		const menu = (event: Event) => {
-			if (touch) event.preventDefault();
-		};
-		const listeners: [string, EventListener, AddEventListenerOptions?][] = [
-			['pointerdown', down as EventListener],
-			['pointermove', move as EventListener],
-			['pointerup', cancel],
-			['pointercancel', cancel],
-			['pointerleave', cancel],
-			['touchmove', touchMove as EventListener, { passive: false }],
-			['touchend', stop],
-			['touchcancel', stop],
-			['click', click as EventListener, { capture: true }],
-			['contextmenu', menu]
-		];
-		for (const [name, handler, options] of listeners) node.addEventListener(name, handler, options);
-		return {
-			update(next: string) {
-				key = next;
-			},
-			destroy() {
-				cancel();
-				stop();
-				for (const [name, handler, options] of listeners)
-					node.removeEventListener(name, handler, options);
-			}
-		};
-	}
-
 	// Downloading and deleting
 
 	async function download(file: StoredFile) {
@@ -1004,11 +761,11 @@
 		}
 	}
 
-	async function downloadSelected() {
+	async function downloadEntries(items: Entry[]) {
 		error = '';
-		const { fileIds, folderIds } = selectedIds();
+		const { fileIds, folderIds } = idsOf(items);
 		if (fileIds.length === 1 && folderIds.length === 0) {
-			const entry = selectedEntries[0];
+			const entry = items[0];
 			if (entry.kind === 'file') return download(entry.file);
 		}
 		stopWatching?.();
@@ -1021,10 +778,10 @@
 		}
 	}
 
-	async function removeSelected() {
+	async function removeActing() {
 		confirmingDelete = false;
 		error = '';
-		const targets = selectedEntries;
+		const targets = acting;
 		const results = await Promise.allSettled(
 			targets.map((entry) =>
 				entry.kind === 'folder' ? folderService.remove(entry.id) : fileService.remove(entry.id)
@@ -1100,21 +857,6 @@
 			previewing = null;
 			return;
 		}
-		if (dialogOpen || menu) return;
-		const target = event.target as HTMLElement;
-		if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
-		const command = event.metaKey || event.ctrlKey;
-		if (event.key === 'Escape') selected.clear();
-		else if (command && event.key.toLowerCase() === 'a') {
-			event.preventDefault();
-			selectAll();
-		} else if ((event.key === 'Delete' || event.key === 'Backspace') && selecting) {
-			event.preventDefault();
-			confirmingDelete = true;
-		} else if (event.key === 'F2' && selectedEntries.length === 1) {
-			event.preventDefault();
-			startRename(selectedEntries[0]);
-		}
 	}
 
 	let mounted = false;
@@ -1153,7 +895,6 @@
 <!-- Stop the browser from opening files dropped outside the list. -->
 <svelte:window
 	onkeydown={onKeydown}
-	onpointerdowncapture={(event) => (touchInput = event.pointerType === 'touch')}
 	ondragover={(event) => hasFiles(event) && event.preventDefault()}
 	ondrop={(event) => hasFiles(event) && event.preventDefault()}
 />
@@ -1168,6 +909,16 @@
 	</div>
 {/snippet}
 
+{#snippet itemCheckbox(entry: Entry, active: boolean)}
+	<input
+		type="checkbox"
+		class="size-4 shrink-0 cursor-pointer accent-primary"
+		aria-label={m['files.select_item']({ name: entry.name })}
+		checked={active}
+		onclick={(event) => toggle(event, entry.key)}
+	/>
+{/snippet}
+
 {#snippet moreButton(entry: Entry, extra = '')}
 	<button
 		type="button"
@@ -1175,20 +926,15 @@
 		aria-label={m['files.more_actions']({})}
 		title={m['files.more_actions']({})}
 		onclick={(event) => onMoreClick(event, entry)}
-		ondblclick={(event) => event.stopPropagation()}
 	>
 		<MoreVertical class="size-4" />
 	</button>
 {/snippet}
 
-<!-- Clicks and right-clicks on empty space; the keyboard has its own shortcuts. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <div
 	class="relative app-container min-h-[calc(100vh-8rem)] pt-6 pb-24 sm:py-12"
 	role="region"
 	aria-label={m['files.title']({})}
-	onclick={onBackgroundClick}
-	oncontextmenu={onBackgroundContextMenu}
 	ondragenter={onDragEnter}
 	ondragover={onDragOver}
 	ondragleave={onDragLeave}
@@ -1238,6 +984,7 @@
 	<!-- Phones get a floating "New" button within thumb reach. -->
 	<button
 		class="fixed right-5 bottom-6 z-40 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 sm:hidden"
+		class:hidden={selecting}
 		aria-label={m['files.new']({})}
 		onclick={(event: MouseEvent) => {
 			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1328,116 +1075,34 @@
 	</div>
 
 	<div class="mb-4 flex min-h-10 flex-wrap items-center gap-2">
-		{#if selecting}
-			<div
-				class="sticky top-2 z-30 flex w-full flex-wrap items-center gap-1 rounded-full bg-muted px-2 py-1 text-sm shadow-sm sm:static sm:shadow-none"
-				role="toolbar"
-				aria-label={m['files.selected']({ count: selected.size })}
-			>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-full"
-					aria-label={m['files.clear_selection']({})}
-					onclick={() => selected.clear()}
+		<nav
+			class="-ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-base whitespace-nowrap sm:text-lg"
+			aria-label={m['files.location']({})}
+		>
+			{#if searching}
+				<span class="px-2 py-1 font-medium">{m['files.search_results']({})}</span>
+			{:else}
+				<a
+					href="/user/files"
+					class="rounded-md px-2 py-1 hover:bg-accent"
+					class:font-medium={path.length === 0}
 				>
-					<X class="size-4" />
-				</Button>
-				<label class="mr-2 flex items-center gap-2">
-					<input
-						type="checkbox"
-						class="size-4 accent-primary"
-						aria-label={m['files.select_all']({})}
-						checked={selected.size === entries.length}
-						indeterminate={selected.size < entries.length}
-						onchange={toggleAll}
-					/>
-					{m['files.selected']({ count: selected.size })}
-				</label>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-full"
-					aria-label={m['files.download']({})}
-					title={m['files.download']({})}
-					disabled={zipProgress?.status === 'running'}
-					onclick={downloadSelected}
-				>
-					<Download class="size-4" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-full"
-					aria-label={m['files.move']({})}
-					title={m['files.move']({})}
-					onclick={() => (moving = true)}
-				>
-					<FolderInput class="size-4" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-					aria-label={m['files.delete']({})}
-					title={m['files.delete']({})}
-					onclick={() => (confirmingDelete = true)}
-				>
-					<Trash2 class="size-4" />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon"
-					class="rounded-full"
-					aria-label={m['files.more_actions']({})}
-					title={m['files.more_actions']({})}
-					onclick={(event: MouseEvent) =>
-						openMenuBelow(event.currentTarget as HTMLElement, selectionMenu())}
-				>
-					<MoreVertical class="size-4" />
-				</Button>
-			</div>
-		{:else}
-			<nav
-				class="-ml-2 flex min-w-0 flex-1 items-center gap-1 overflow-x-auto text-base whitespace-nowrap sm:text-lg"
-				aria-label={m['files.location']({})}
-			>
-				{#if searching}
-					<span class="px-2 py-1 font-medium">{m['files.search_results']({})}</span>
-				{:else}
+					{m['files.my_files']({})}
+				</a>
+				{#each path as crumb, index (crumb.id)}
+					{@const last = index === path.length - 1}
+					<ChevronRight class="size-5 shrink-0 text-muted-foreground" />
 					<a
-						href="/user/files"
-						class="rounded-md px-2 py-1 hover:bg-accent"
-						class:font-medium={path.length === 0}
-						class:ring-2={dropTarget === 'root'}
-						class:ring-primary={dropTarget === 'root'}
-						use:dropZone={{
-							key: 'root',
-							id: null,
-							name: m['files.my_files']({}),
-							disabled: folderId === null
-						}}
+						href={folderHref(crumb.id)}
+						class="max-w-56 truncate rounded-md px-2 py-1 hover:bg-accent"
+						class:font-medium={last}
+						aria-current={last ? 'page' : undefined}
 					>
-						{m['files.my_files']({})}
+						{crumb.name}
 					</a>
-					{#each path as crumb, index (crumb.id)}
-						{@const last = index === path.length - 1}
-						<ChevronRight class="size-5 shrink-0 text-muted-foreground" />
-						<a
-							href={folderHref(crumb.id)}
-							class="max-w-56 truncate rounded-md px-2 py-1 hover:bg-accent"
-							class:font-medium={last}
-							class:ring-2={dropTarget === `c${crumb.id}`}
-							class:ring-primary={dropTarget === `c${crumb.id}`}
-							aria-current={last ? 'page' : undefined}
-							use:dropZone={{ key: `c${crumb.id}`, id: crumb.id, name: crumb.name, disabled: last }}
-						>
-							{crumb.name}
-						</a>
-					{/each}
-				{/if}
-			</nav>
-		{/if}
+				{/each}
+			{/if}
+		</nav>
 	</div>
 
 	{#if error}
@@ -1524,29 +1189,20 @@
 					{#if entry.kind === 'folder'}
 						<div
 							data-item={entry.key}
-							role="button"
-							tabindex="0"
-							aria-label={entry.name}
-							aria-pressed={active}
-							draggable={finePointer.current}
-							class="group flex items-center gap-3 rounded-lg border py-1.5 pr-1 pl-3 text-sm font-medium transition-colors outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring {active
+							class="group flex items-center gap-3 rounded-lg border py-1.5 pr-1 pl-3 text-sm font-medium transition-colors {active
 								? 'border-primary/40 bg-primary/10'
-								: 'bg-card hover:bg-accent'}"
-							class:ring-2={dropTarget === entry.key}
-							class:ring-primary={dropTarget === entry.key}
-							use:longPress={entry.key}
-							use:dropZone={{ key: entry.key, id: entry.id, name: entry.name, disabled: active }}
-							onclick={(event) => onItemClick(event, entry)}
-							ondblclick={() => !touchInput && open(entry)}
-							onkeydown={(event) => onItemKeydown(event, entry)}
-							oncontextmenu={(event) => onItemContextMenu(event, entry)}
-							ondragstart={(event) => onItemDragStart(event, entry)}
-							ondragend={onItemDragEnd}
+								: 'bg-card'}"
 						>
+							{@render itemCheckbox(entry, active)}
 							<FolderIcon class="size-5 shrink-0 fill-current text-muted-foreground" />
-							<span class="line-clamp-2 min-w-0 flex-1 break-words sm:truncate" title={entry.name}>
+							<button
+								type="button"
+								class="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left break-words hover:underline sm:truncate"
+								title={entry.name}
+								onclick={() => open(entry)}
+							>
 								{entry.name}
-							</span>
+							</button>
 							{@render moreButton(entry)}
 						</div>
 					{/if}
@@ -1564,32 +1220,23 @@
 					{@const active = selected.has(entry.key)}
 					<div
 						data-item={entry.key}
-						role="button"
-						tabindex="0"
-						aria-label={entry.name}
-						aria-pressed={active}
-						draggable={finePointer.current}
-						class="group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring {active
+						class="group relative flex flex-col overflow-hidden rounded-lg border text-left transition-colors {active
 							? 'border-primary/40 bg-primary/10'
-							: 'bg-card hover:bg-accent'}"
-						use:longPress={entry.key}
-						onclick={(event) => onItemClick(event, entry)}
-						ondblclick={() => !touchInput && open(entry)}
-						onkeydown={(event) => onItemKeydown(event, entry)}
-						oncontextmenu={(event) => onItemContextMenu(event, entry)}
-						ondragstart={(event) => onItemDragStart(event, entry)}
-						ondragend={onItemDragEnd}
+							: 'bg-card'}"
 					>
 						<span
 							class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
 						>
+							{@render itemCheckbox(entry, active)}
 							<Icon class="mt-0.5 size-4 shrink-0 text-muted-foreground sm:mt-0" />
-							<span
-								class="line-clamp-2 min-w-0 flex-1 text-sm font-medium break-words sm:truncate"
+							<button
+								type="button"
+								class="line-clamp-2 min-w-0 flex-1 cursor-pointer text-left text-sm font-medium break-words hover:underline sm:truncate"
 								title={file.name}
+								onclick={() => open(entry)}
 							>
 								{file.name}
-							</span>
+							</button>
 							{#if file.share_token}
 								<span title={m['files.shared']({})}>
 									<Link2 class="size-4 shrink-0 text-primary" />
@@ -1629,11 +1276,31 @@
 	{:else}
 		<div class="overflow-hidden rounded-lg border bg-card">
 			<div
-				class="hidden grid-cols-[1fr_8rem_6rem_2.5rem] gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground sm:grid"
+				class="hidden grid-cols-[1.25rem_1fr_8rem_6rem_2.5rem] items-center gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground sm:grid"
 			>
-				<span>{m['files.name']({})}</span>
-				<span>{m['files.modified']({})}</span>
-				<span>{m['files.size']({})}</span>
+				<input
+					type="checkbox"
+					class="size-4 accent-primary"
+					aria-label={m['files.select_all']({})}
+					checked={entries.length > 0 && selected.size === entries.length}
+					indeterminate={selected.size > 0 && selected.size < entries.length}
+					onchange={toggleAll}
+				/>
+				<SortHeader label={m['files.name']({})} field="name" {order} onSort={setSortOrder} />
+				<SortHeader
+					label={m['files.modified']({})}
+					field="created_at"
+					{order}
+					onSort={setSortOrder}
+					descFirst
+				/>
+				<SortHeader
+					label={m['files.size']({})}
+					field="size"
+					{order}
+					onSort={setSortOrder}
+					descFirst
+				/>
 				<span></span>
 			</div>
 			<ul class="divide-y">
@@ -1642,30 +1309,11 @@
 					<li>
 						<div
 							data-item={entry.key}
-							role="button"
-							tabindex="0"
-							aria-label={entry.name}
-							aria-pressed={active}
-							draggable={finePointer.current}
-							class="grid grid-cols-[1fr_2.5rem] items-center gap-3 px-4 py-1.5 text-sm outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1fr_8rem_6rem_2.5rem] {active
+							class="grid grid-cols-[1.25rem_1fr_2.5rem] items-center gap-3 px-4 py-1.5 text-sm sm:grid-cols-[1.25rem_1fr_8rem_6rem_2.5rem] {active
 								? 'bg-primary/10'
-								: 'hover:bg-accent'}"
-							class:ring-2={dropTarget === entry.key}
-							class:ring-primary={dropTarget === entry.key}
-							use:longPress={entry.key}
-							use:dropZone={{
-								key: entry.key,
-								id: entry.id,
-								name: entry.name,
-								disabled: entry.kind === 'file' || active
-							}}
-							onclick={(event) => onItemClick(event, entry)}
-							ondblclick={() => !touchInput && open(entry)}
-							onkeydown={(event) => onItemKeydown(event, entry)}
-							oncontextmenu={(event) => onItemContextMenu(event, entry)}
-							ondragstart={(event) => onItemDragStart(event, entry)}
-							ondragend={onItemDragEnd}
+								: ''}"
 						>
+							{@render itemCheckbox(entry, active)}
 							<span class="flex min-w-0 items-center gap-3">
 								<span
 									class="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded bg-muted"
@@ -1687,7 +1335,13 @@
 								</span>
 								<span class="min-w-0">
 									<span class="flex items-center gap-1.5">
-										<span class="truncate font-medium">{entry.name}</span>
+										<button
+											type="button"
+											class="cursor-pointer truncate font-medium hover:underline"
+											onclick={() => open(entry)}
+										>
+											{entry.name}
+										</button>
 										{#if entry.kind === 'file' && entry.file.share_token}
 											<span title={m['files.shared']({})}>
 												<Link2 class="size-3.5 shrink-0 text-primary" />
@@ -1735,9 +1389,9 @@
 	bind:open={moving}
 	from={folderId}
 	anywhere={searching}
-	movingFolderIds={selectedIds().folderIds}
-	count={selected.size}
-	onMove={moveSelected}
+	movingFolderIds={idsOf(acting).folderIds}
+	count={acting.length}
+	onMove={moveActing}
 />
 
 <Dialog.Root open={naming !== null} onOpenChange={(open) => !open && (naming = null)}>
@@ -1782,13 +1436,13 @@
 		>
 			<Dialog.Title class="text-lg font-semibold">{m['files.delete_title']({})}</Dialog.Title>
 			<Dialog.Description class="mt-2 text-sm text-muted-foreground">
-				{m['files.delete_description']({ count: selected.size })}
+				{m['files.delete_description']({ count: acting.length })}
 			</Dialog.Description>
 			<div class="mt-6 flex justify-end gap-2">
 				<Button variant="ghost" onclick={() => (confirmingDelete = false)}>
 					{m['files.cancel']({})}
 				</Button>
-				<Button variant="destructive" onclick={removeSelected}>{m['files.delete']({})}</Button>
+				<Button variant="destructive" onclick={removeActing}>{m['files.delete']({})}</Button>
 			</div>
 		</Dialog.Content>
 	</Dialog.Portal>
@@ -1847,7 +1501,9 @@
 
 {#if preparing > 0 && !conflict}
 	<div
-		class="fixed bottom-24 left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg sm:bottom-6"
+		class="fixed bottom-24 left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg {selecting
+			? ''
+			: 'sm:bottom-6'}"
 		role="status"
 	>
 		<LoaderCircle class="size-4 animate-spin text-muted-foreground" />
@@ -2023,9 +1679,44 @@
 	</div>
 {/if}
 
+<SelectionBar
+	count={selected.size}
+	total={entries.length}
+	onToggleAll={toggleAll}
+	onClear={() => selected.clear()}
+>
+	<SelectionBarAction
+		label={m['files.download']({})}
+		icon={Download}
+		disabled={zipProgress?.status === 'running'}
+		onclick={() => downloadEntries(selectedEntries)}
+	/>
+	<SelectionBarAction
+		label={m['files.move']({})}
+		icon={FolderInput}
+		onclick={actOn(selectedEntries, () => (moving = true))}
+	/>
+	<SelectionBarAction
+		label={m['files.delete']({})}
+		icon={Trash2}
+		danger
+		onclick={actOn(selectedEntries, () => (confirmingDelete = true))}
+	/>
+	<SelectionBarAction
+		label={m['files.more_actions']({})}
+		icon={MoreVertical}
+		onclick={(event: MouseEvent) => {
+			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+			menu = { x: rect.left, y: rect.top - 8, entries: itemMenu(selectedEntries) };
+		}}
+	/>
+</SelectionBar>
+
 {#if notice}
 	<div
-		class="fixed bottom-6 left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
+		class="fixed left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg {selecting
+			? 'bottom-24'
+			: 'bottom-6'}"
 		role="status"
 	>
 		{notice}

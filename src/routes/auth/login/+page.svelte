@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { TurnstileCheck } from '#lib/components/app/turnstile/index.js';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { useHydrated } from '#lib/hooks/use-hydrated.svelte.js';
-	import { RecaptchaNotice } from '#lib/components/app/recaptcha-notice/index.js';
+	import { LegalConsent } from '#lib/components/app/legal/index.js';
 	import { VerifyEmailCode } from '#lib/components/app/verify-email-code/index.js';
 	import { KeyRound } from '@lucide/svelte';
 	import { PasskeyCancelled, passkeySupported, signInWithPasskey } from '#lib/services/passkey.js';
@@ -30,6 +31,7 @@
 
 	let email = '';
 	let password = '';
+	let remember = true;
 	let loading = false;
 	// Set by the Google sign-in redirect.
 	const googleError = page.url.searchParams.get('error');
@@ -77,7 +79,7 @@
 		loading = true;
 
 		try {
-			const data: LoginRequest = { email, password };
+			const data: LoginRequest = { email, password, remember };
 			await authService.login(data);
 			// Tokens are now in httpOnly cookies
 			authStore.setAuthenticated(true);
@@ -150,7 +152,17 @@
 							disabled={loading}
 						/>
 					</div>
-					<div class="flex justify-end">
+					<div class="flex items-center justify-between gap-2">
+						<label class="flex items-center gap-2 text-sm">
+							<input
+								type="checkbox"
+								name="remember"
+								class="size-4 accent-primary"
+								bind:checked={remember}
+								disabled={loading}
+							/>
+							{m['login.remember_me']({})}
+						</label>
 						<a
 							data-sveltekit-reload
 							href="/auth/forgot-password"
@@ -161,6 +173,8 @@
 					</div>
 				</CardContent>
 				<CardFooter class="flex flex-col space-y-4 px-6 pb-6">
+					<TurnstileCheck action="login" />
+					<LegalConsent />
 					<Button type="submit" class="w-full" disabled={loading || !hydrated.current}>
 						{loading ? m['login.button_loading']({}) : m['login.button_login']({})}
 					</Button>
@@ -187,7 +201,6 @@
 							{m['passkey.sign_in']({})}
 						</Button>
 					{/if}
-					<RecaptchaNotice />
 				</CardFooter>
 			</form>
 		</Card>

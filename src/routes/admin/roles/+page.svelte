@@ -1,6 +1,12 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/app/page-title.svelte';
-	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
+	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
+	import SortHeader from '#lib/components/app/sort-header.svelte';
+	import {
+		UserDirectory,
+		UserIdentity,
+		type Sort
+	} from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { isAdmin } from '#lib/services/auth.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
@@ -33,10 +39,16 @@
 
 <PageTitle parts={[m['admin.roles_title']({}), m['admin.panel']({})]} />
 
-{#snippet head()}
-	<span>{m['admin.user']({})}</span>
+{#snippet head(sort: Sort)}
+	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
 	<span>{m['admin.role']({})}</span>
-	<span>{m['admin.created_at']({})}</span>
+	<SortHeader
+		label={m['admin.created_at']({})}
+		field="id"
+		order={sort.order}
+		onSort={sort.set}
+		descFirst
+	/>
 {/snippet}
 
 {#snippet row(user: ManagedUser)}
@@ -57,6 +69,34 @@
 	<span class="hidden text-muted-foreground md:block">
 		{user.created_at ? new Date(user.created_at).toLocaleDateString(getLocale()) : ''}
 	</span>
+{/snippet}
+
+{#snippet bulk(users: ManagedUser[])}
+	{@const others = users.filter((user) => !isSelf(user))}
+	{@const admins = others.filter((user) => isAdmin(user))}
+	{@const members = others.filter((user) => !isAdmin(user))}
+	<SelectionBarAction
+		label={m['admin.make_admin']({})}
+		icon={ShieldCheck}
+		disabled={members.length === 0}
+		onclick={() =>
+			directory?.runBulk(
+				members,
+				(user) => userService.setRole(user.id, 'admin'),
+				(count) => m['admin.bulk_updated']({ count })
+			)}
+	/>
+	<SelectionBarAction
+		label={m['admin.make_user']({})}
+		icon={UserRound}
+		disabled={admins.length === 0}
+		onclick={() =>
+			directory?.runBulk(
+				admins,
+				(user) => userService.setRole(user.id, 'user'),
+				(count) => m['admin.bulk_updated']({ count })
+			)}
+	/>
 {/snippet}
 
 {#snippet actions()}
@@ -87,5 +127,6 @@
 	{head}
 	{row}
 	{actions}
+	{bulk}
 	roleFilter
 />

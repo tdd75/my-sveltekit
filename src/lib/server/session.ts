@@ -30,10 +30,7 @@ export async function refreshSession(
 		return;
 	}
 
-	if (response.status === 401) {
-		cookies.delete('refresh_token', { path: '/' });
-		return;
-	}
+	// A rejected token stays until the user signs in again, so a brief outage cannot end the session.
 	if (!response.ok) return;
 
 	for (const header of response.headers.getSetCookie()) {

@@ -12,7 +12,13 @@
 	} from '#lib/components/app/context-menu/index.js';
 	import { PasswordInput } from '#lib/components/app/password-input/index.js';
 	import { PhoneInput } from '#lib/components/app/phone-input/index.js';
-	import { UserDirectory, UserIdentity } from '#lib/components/app/user-directory/index.js';
+	import { SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
+	import SortHeader from '#lib/components/app/sort-header.svelte';
+	import {
+		UserDirectory,
+		UserIdentity,
+		type Sort
+	} from '#lib/components/app/user-directory/index.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
 	import { isValidPhone } from '#lib/phone.js';
@@ -49,7 +55,7 @@
 	let editing = $state<(Info & { id: number }) | null>(null);
 	let passwordFor = $state<ManagedUser | null>(null);
 	let password = $state('');
-	let deleting = $state<ManagedUser | null>(null);
+	let deleting = $state<ManagedUser[] | null>(null);
 
 	const isSelf = (user: ManagedUser) => user.id === me.data?.id;
 
@@ -135,7 +141,7 @@
 				icon: Trash2,
 				danger: true,
 				disabled: self,
-				onSelect: () => (deleting = user)
+				onSelect: () => (deleting = [user])
 			}
 		];
 	}
@@ -204,15 +210,31 @@
 		if (!deleting) return;
 		saving = true;
 		try {
-			await userService.remove(deleting.id);
-			directory?.notify(m['admin.deleted']({}));
-			await directory?.reload();
+			if (deleting.length === 1) {
+				await userService.remove(deleting[0].id);
+				directory?.notify(m['admin.deleted']({}));
+				await directory?.reload();
+			} else {
+				await directory?.runBulk(
+					deleting,
+					(user) => userService.remove(user.id),
+					(count) => m['admin.bulk_deleted']({ count }),
+					true
+				);
+			}
 		} catch (err) {
 			directory?.fail(err);
 		} finally {
 			deleting = null;
 			saving = false;
 		}
+	}
+
+	function runBulk(
+		targets: ManagedUser[],
+		action: (user: ManagedUser) => Promise<ManagedUser | void>
+	) {
+		directory?.runBulk(targets, action, (count) => m['admin.bulk_updated']({ count }));
 	}
 
 	const tones = {
@@ -231,8 +253,8 @@
 	</span>
 {/snippet}
 
-{#snippet head()}
-	<span>{m['admin.user']({})}</span>
+{#snippet head(sort: Sort)}
+	<SortHeader label={m['admin.user']({})} field="email" order={sort.order} onSort={sort.set} />
 	<span>{m['admin.phone']({})}</span>
 	<span>{m['admin.status']({})}</span>
 	<span>{m['admin.sign_in']({})}</span>
@@ -285,6 +307,43 @@
 	</Button>
 {/snippet}
 
+{#snippet bulk(users: ManagedUser[])}
+	{@const others = users.filter((user) => !isSelf(user))}
+	{@const unverified = users.filter((user) => !user.email_verified)}
+	{@const active = others.filter((user) => user.active !== false)}
+	{@const locked = users.filter((user) => user.active === false)}
+	<SelectionBarAction
+		label={m['admin.mark_verified']({})}
+		icon={BadgeCheck}
+		disabled={unverified.length === 0}
+		onclick={() => runBulk(unverified, (user) => userService.setEmailVerified(user.id, true))}
+	/>
+	<SelectionBarAction
+		label={m['admin.lock']({})}
+		icon={Lock}
+		disabled={active.length === 0}
+		onclick={() => runBulk(active, (user) => userService.setActive(user.id, false))}
+	/>
+	<SelectionBarAction
+		label={m['admin.unlock']({})}
+		icon={LockOpen}
+		disabled={locked.length === 0}
+		onclick={() => runBulk(locked, (user) => userService.setActive(user.id, true))}
+	/>
+	<SelectionBarAction
+		label={m['admin.revoke_sessions']({})}
+		icon={LogOut}
+		onclick={() => runBulk(users, (user) => userService.revokeSessions(user.id))}
+	/>
+	<SelectionBarAction
+		label={m['admin.delete']({})}
+		icon={Trash2}
+		danger
+		disabled={others.length === 0}
+		onclick={() => (deleting = others)}
+	/>
+{/snippet}
+
 {#snippet actions()}
 	<Button
 		onclick={() => {
@@ -313,6 +372,7 @@
 	{head}
 	{row}
 	{actions}
+	{bulk}
 	roleFilter
 />
 
@@ -440,9 +500,15 @@
 			class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-xl outline-none"
 		>
 			{#if deleting}
-				<Dialog.Title class="text-lg font-semibold">{m['admin.delete_title']({})}</Dialog.Title>
+				<Dialog.Title class="text-lg font-semibold">
+					{deleting.length === 1
+						? m['admin.delete_title']({})
+						: m['admin.bulk_delete_title']({ count: deleting.length })}
+				</Dialog.Title>
 				<Dialog.Description class="mt-2 text-sm text-muted-foreground">
-					{m['admin.delete_description']({ email: deleting.email })}
+					{deleting.length === 1
+						? m['admin.delete_description']({ email: deleting[0].email })
+						: m['admin.bulk_delete_description']({ count: deleting.length })}
 				</Dialog.Description>
 				<div class="mt-6 flex justify-end gap-2">
 					<Button variant="ghost" onclick={() => (deleting = null)}>{m['admin.cancel']({})}</Button>

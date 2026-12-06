@@ -86,3 +86,18 @@ export function formatBytes(bytes: number) {
 	if (bytes < 1024 ** 3) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 	return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
 }
+
+/** The chosen display name, else first and last name, else the part of the email before `@`. */
+export function displayName(user: {
+	email: string;
+	display_name?: string | null;
+	first_name?: string | null;
+	last_name?: string | null;
+}) {
+	if (user.display_name?.trim()) return user.display_name.trim();
+	const name = [user.first_name, user.last_name]
+		.map((part) => part?.trim())
+		.filter(Boolean)
+		.join(' ');
+	return name || user.email.split('@')[0];
+}

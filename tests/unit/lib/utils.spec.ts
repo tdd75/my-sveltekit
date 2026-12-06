@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cn, formatBytes, renderMarkdown } from '#lib/utils.js';
+import { cn, displayName, formatBytes, renderMarkdown } from '#lib/utils.js';
 
 describe('cn', () => {
 	it('joins conditional class names', () => {
@@ -50,5 +50,26 @@ describe('formatBytes', () => {
 		expect(formatBytes(512)).toBe('512 B');
 		expect(formatBytes(1536)).toBe('1.5 KB');
 		expect(formatBytes(2 * 1024 ** 3)).toBe('2.00 GB');
+	});
+});
+
+describe('displayName', () => {
+	it('joins first and last name', () => {
+		expect(displayName({ email: 'jane@example.com', first_name: 'Jane', last_name: 'Doe' })).toBe(
+			'Jane Doe'
+		);
+		expect(displayName({ email: 'jane@example.com', last_name: 'Doe' })).toBe('Doe');
+	});
+
+	it('prefers the chosen display name', () => {
+		expect(displayName({ email: 'jane@example.com', display_name: 'JD', first_name: 'Jane' })).toBe(
+			'JD'
+		);
+	});
+
+	it('falls back to the part of the email before @', () => {
+		expect(displayName({ email: 'jane.doe@example.com', first_name: ' ', last_name: null })).toBe(
+			'jane.doe'
+		);
 	});
 });

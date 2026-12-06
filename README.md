@@ -52,7 +52,7 @@ docker network create web 2>/dev/null || true
 ORIGIN=https://example.com docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-`ORIGIN` must be the public URL; you can also put it in a `.env` file next to the compose file. `PUBLIC_RECAPTCHA_SITE_KEY` (declared in `src/env.ts`, read at runtime) turns on invisible reCAPTCHA v3 for login, register and forgot password; leave it empty to disable. `make docker-prod` runs the same steps. For later releases use `make deploy`: it builds the image while the old container keeps serving, starts a new container next to it with `scripts/rollout.sh`, waits for its healthcheck and only then stops the old one gracefully, so there is no downtime.
+`ORIGIN` must be the public URL; you can also put it in a `.env` file next to the compose file. `PUBLIC_TURNSTILE_SITE_KEY` (declared in `src/env.ts`, read at runtime) turns on Cloudflare Turnstile for login, register and forgot password; it stays invisible unless Cloudflare asks for a click. Leave it empty to disable. `make docker-prod` runs the same steps. For later releases use `make deploy`: it builds the image while the old container keeps serving, starts a new container next to it with `scripts/rollout.sh`, waits for its healthcheck and only then stops the old one gracefully, so there is no downtime.
 
 The `Makefile` wraps the common commands (`make setup`, `make dev`, `make prod`, `make check`, `make lint`, `make test`, `make ci`, `make test-e2e`, `make commit-amend`, `make docker-prod`, `make deploy`). `make ci` runs the GitHub CI steps on a clean copy of `HEAD` without `.env`; the husky pre-push hook runs it.
 
@@ -93,7 +93,7 @@ manually from the local machine against the configured FE and BE URLs.
 The suite covers real registration, login/logout, profile persistence, and password changes,
 plus browser navigation and validation. Accounts must confirm their email before signing in, so every run reads the confirmation code or link
 from Mailpit; the backend must send its mail there (the backend `.env.example` defaults do). The
-target backend must also leave `RECAPTCHA_SECRET_KEY` empty, because test accounts are created
+target backend must also leave `TURNSTILE_SECRET_KEY` empty, because test accounts are created
 straight through the API.
 
 ```sh

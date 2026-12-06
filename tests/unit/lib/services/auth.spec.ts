@@ -6,8 +6,10 @@ import {
 	withApiHeaders,
 	type UserProfile
 } from '#lib/services/auth.js';
+import { session } from '#lib/stores/session.svelte.js';
 
-vi.mock('#lib/paraglide/runtime.js', () => ({
+vi.mock('#lib/paraglide/runtime.js', async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	getLocale: () => 'vi'
 }));
 
@@ -38,13 +40,13 @@ describe('authService', { concurrent: false }, () => {
 		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
 		vi.stubGlobal('fetch', fetchMock);
 
-		await authService.login({ email: 'user@example.com', password: 'secret' });
+		await authService.login({ email: 'user@example.com', password: 'secret', remember: false });
 
 		expect(fetchMock).toHaveBeenCalledWith('/api/v1/auth/login/', {
 			method: 'POST',
 			headers: expect.any(Headers),
 			credentials: 'include',
-			body: JSON.stringify({ email: 'user@example.com', password: 'secret' })
+			body: JSON.stringify({ email: 'user@example.com', password: 'secret', remember: false })
 		});
 		const [, init] = fetchMock.mock.calls[0];
 		expect(new Headers(init?.headers).get('Accept-Language')).toBe('vi');
@@ -109,6 +111,21 @@ describe('authService', { concurrent: false }, () => {
 		await expect(authService.authenticatedFetch('/api/v1/user/profile/')).rejects.toThrow();
 
 		expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/v1/auth/logout/');
+		expect(session.ended).toBe(false);
+	});
+
+	it('asks to sign in again instead of signing out when the refresh is rejected', async () => {
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(new Response(null, { status: 401 }))
+			.mockResolvedValueOnce(new Response(null, { status: 401 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await expect(authService.authenticatedFetch('/api/v1/user/profile/')).rejects.toThrow();
+
+		expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain('/api/v1/auth/logout/');
+		expect(session.ended).toBe(true);
+		session.ended = false;
 	});
 
 	it('returns false when the auth check request fails', async () => {

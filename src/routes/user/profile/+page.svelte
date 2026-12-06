@@ -12,6 +12,7 @@
 	import { AvatarUploader } from '#lib/components/app/avatar-uploader/index.js';
 	import { PasskeyList } from '#lib/components/app/passkey-list/index.js';
 	import LinkedAccounts from '#lib/components/app/linked-accounts.svelte';
+	import ChangePasswordCard from '#lib/components/app/change-password-card.svelte';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { PhoneInput } from '#lib/components/app/phone-input/index.js';
@@ -44,6 +45,7 @@
 		onSuccess: (updatedProfile: UserProfile) => {
 			profile = updatedProfile;
 			invalidateProfile();
+			displayNameInput = originalDisplayName = updatedProfile.display_name ?? '';
 			originalFirstName = firstName;
 			originalLastName = lastName;
 			originalPhone = phone;
@@ -60,18 +62,23 @@
 	const saving = $derived(updateProfileMutation.isPending);
 
 	// Form fields
+	let displayNameInput = $state('');
 	let firstName = $state('');
 	let lastName = $state('');
 	let phone = $state('');
 
 	// Original values for comparison
+	let originalDisplayName = $state('');
 	let originalFirstName = $state('');
 	let originalLastName = $state('');
 	let originalPhone = $state('');
 
 	// Check if there are any changes
 	let hasChanges = $derived(
-		firstName !== originalFirstName || lastName !== originalLastName || phone !== originalPhone
+		displayNameInput !== originalDisplayName ||
+			firstName !== originalFirstName ||
+			lastName !== originalLastName ||
+			phone !== originalPhone
 	);
 
 	onMount(async () => {
@@ -96,10 +103,12 @@
 
 	function initializeFormFields() {
 		if (!profile) return;
+		displayNameInput = profile.display_name || '';
 		firstName = profile.first_name || '';
 		lastName = profile.last_name || '';
 		phone = profile.phone || '';
 		// Store original values
+		originalDisplayName = displayNameInput;
 		originalFirstName = firstName;
 		originalLastName = lastName;
 		originalPhone = phone;
@@ -113,6 +122,7 @@
 
 		// Only send changed fields
 		const updates: Record<string, string | undefined> = {};
+		if (displayNameInput !== originalDisplayName) updates.display_name = displayNameInput;
 		if (firstName !== originalFirstName) updates.first_name = firstName;
 		if (lastName !== originalLastName) updates.last_name = lastName;
 		if (phone !== originalPhone) updates.phone = phone;
@@ -163,7 +173,7 @@
 			>
 				<LockKeyhole class="hidden size-5 shrink-0 text-amber-600 sm:block dark:text-amber-400" />
 				<p class="flex-1 text-sm">{m['profile.no_password']({})}</p>
-				<Button size="sm" href="/user/change-password">{m['profile.set_password']({})}</Button>
+				<Button size="sm" href="#password">{m['profile.set_password']({})}</Button>
 			</div>
 		{/if}
 
@@ -198,6 +208,16 @@
 					<CardTitle>{m['profile.personal_info']({})}</CardTitle>
 				</CardHeader>
 				<CardContent class="space-y-4">
+					<div class="space-y-2">
+						<Label for="displayName">{m['profile.display_name_label']({})}</Label>
+						<Input
+							id="displayName"
+							type="text"
+							bind:value={displayNameInput}
+							placeholder={profile.email.split('@')[0]}
+							disabled={saving}
+						/>
+					</div>
 					<div class="grid gap-4 md:grid-cols-2">
 						<div class="space-y-2">
 							<Label for="email">{m['profile.email_label']({})}</Label>
@@ -230,6 +250,8 @@
 					</div>
 				</CardContent>
 			</Card>
+
+			<ChangePasswordCard />
 
 			<LinkedAccounts />
 

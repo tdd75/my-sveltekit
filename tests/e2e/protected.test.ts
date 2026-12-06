@@ -32,7 +32,7 @@ test('change password keeps submit disabled until the form is valid', async ({
 }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/change-password');
+	await page.goto('/user/profile');
 	const submit = page.getByRole('button', { name: 'Change Password', exact: true });
 	await expect(submit).toBeDisabled();
 	await page.getByLabel('Current Password').fill(user.password);
@@ -49,7 +49,7 @@ test('change password keeps submit disabled until the form is valid', async ({
 test('changed password works for a new login', async ({ page, playwright }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/change-password');
+	await page.goto('/user/profile');
 	const password = 'Changed-password123@';
 	await page.getByLabel('Current Password').fill(user.password);
 	await page.getByLabel('New Password', { exact: true }).fill(password);

@@ -1,8 +1,17 @@
+<script module lang="ts">
+	export interface Sort {
+		order: string;
+		set: (next: string) => void;
+	}
+</script>
+
 <script lang="ts">
 	import { onMount, type Component, type Snippet } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { Card, CardContent } from '#lib/components/ui/card/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
+	import { SelectionBar } from '#lib/components/app/selection-bar/index.js';
 	import { userService, type ManagedUser, type Role } from '#lib/services/user.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { ArrowUpDown, ChevronLeft, ChevronRight, Search } from '@lucide/svelte';
@@ -14,9 +23,12 @@
 		icon: Component<any>;
 		/** Same grid template for the header and every row, applied from `md` up. */
 		columns: string;
-		head: Snippet;
+		/** Header cells; `sort` lets a column header change the order. */
+		head: Snippet<[Sort]>;
 		row: Snippet<[ManagedUser]>;
 		actions?: Snippet;
+		/** Bulk actions for the selected users; enables row checkboxes. */
+		bulk?: Snippet<[ManagedUser[]]>;
 		roleFilter?: boolean;
 	}
 
@@ -28,6 +40,7 @@
 		head,
 		row,
 		actions,
+		bulk,
 		roleFilter = false
 	}: Props = $props();
 
@@ -54,6 +67,10 @@
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let loadId = 0;
 
+	const selected = new SvelteSet<number>();
+	const selectedUsers = $derived(users.filter((user) => selected.has(user.id)));
+	const gridColumns = $derived(bulk ? `1.25rem ${columns}` : columns);
+
 	const totalPages = $derived(Math.max(1, Math.ceil(count / pageSize)));
 
 	export async function reload() {
@@ -69,6 +86,9 @@
 			}
 			users = list.items;
 			count = list.count;
+			for (const id of selected) {
+				if (!users.some((user) => user.id === id)) selected.delete(id);
+			}
 		} catch (err) {
 			if (id === loadId) fail(err);
 		} finally {
@@ -92,9 +112,53 @@
 		error = err instanceof Error ? err.message : String(err);
 	}
 
+	/** Runs an action for each user, then reports how many succeeded and clears the selection. */
+	export async function runBulk(
+		targets: ManagedUser[],
+		action: (user: ManagedUser) => Promise<ManagedUser | void>,
+		done: (count: number) => string,
+		reloadAfter = false
+	) {
+		const results = await Promise.allSettled(targets.map(action));
+		for (const result of results) {
+			if (result.status === 'fulfilled' && result.value) replace(result.value);
+		}
+		const failed = results.filter((result) => result.status === 'rejected');
+		const succeeded = results.length - failed.length;
+		selected.clear();
+		if (reloadAfter) await reload();
+		if (failed.length > 0) {
+			fail(
+				m['admin.bulk_failed']({
+					failed: failed.length,
+					count: results.length,
+					error: String((failed[0] as PromiseRejectedResult).reason?.message ?? '')
+				})
+			);
+		} else {
+			notify(done(succeeded));
+		}
+	}
+
+	function toggle(id: number) {
+		if (selected.has(id)) selected.delete(id);
+		else selected.add(id);
+	}
+
+	function toggleAll() {
+		if (selected.size === users.length) selected.clear();
+		else for (const user of users) selected.add(user.id);
+	}
+
 	function goTo(next: number) {
+		selected.clear();
 		page = Math.min(Math.max(1, next), totalPages);
 		reload();
+	}
+
+	function setOrder(next: string) {
+		orderBy = next;
+		goTo(1);
 	}
 
 	function onSearch() {
@@ -191,9 +255,19 @@
 		<CardContent class="px-0">
 			<div
 				class="hidden gap-4 border-b px-4 pb-2 text-left text-sm font-medium text-muted-foreground md:grid"
-				style="grid-template-columns: {columns}"
+				style="grid-template-columns: {gridColumns}"
 			>
-				{@render head()}
+				{#if bulk}
+					<input
+						type="checkbox"
+						class="size-4 self-center accent-primary"
+						aria-label={m['files.select_all']({})}
+						checked={users.length > 0 && selected.size === users.length}
+						indeterminate={selected.size > 0 && selected.size < users.length}
+						onchange={toggleAll}
+					/>
+				{/if}
+				{@render head({ order: orderBy, set: setOrder })}
 			</div>
 			{#if loading}
 				<div class="animate-pulse divide-y" aria-busy="true" aria-label={m['admin.loading']({})}>
@@ -213,9 +287,22 @@
 				<ul class="divide-y">
 					{#each users as user (user.id)}
 						<li
-							class="user-row flex flex-col gap-3 px-4 py-3 text-sm md:grid md:items-center md:gap-4"
-							style="--columns: {columns}"
+							class={[
+								'user-row relative flex flex-col gap-3 px-4 py-3 text-sm transition-colors md:grid md:items-center md:gap-4',
+								bulk && 'pl-11',
+								selected.has(user.id) && 'bg-primary/5'
+							]}
+							style="--columns: {gridColumns}"
 						>
+							{#if bulk}
+								<input
+									type="checkbox"
+									class="absolute top-5.5 left-4 size-4 accent-primary md:static"
+									aria-label={m['admin.select_user']({ email: user.email })}
+									checked={selected.has(user.id)}
+									onchange={() => toggle(user.id)}
+								/>
+							{/if}
 							{@render row(user)}
 						</li>
 					{/each}
@@ -270,9 +357,22 @@
 	{/if}
 </div>
 
+{#if bulk}
+	<SelectionBar
+		count={selected.size}
+		total={users.length}
+		onToggleAll={toggleAll}
+		onClear={() => selected.clear()}
+	>
+		{@render bulk(selectedUsers)}
+	</SelectionBar>
+{/if}
+
 {#if notice}
 	<div
-		class="fixed bottom-6 left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
+		class="fixed left-1/2 {selected.size > 0
+			? 'bottom-24'
+			: 'bottom-6'} z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
 		role="status"
 	>
 		{notice}
@@ -283,6 +383,7 @@
 	@media (min-width: 48rem) {
 		.user-row {
 			grid-template-columns: var(--columns);
+			padding-left: 1rem;
 		}
 	}
 </style>

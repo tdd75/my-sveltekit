@@ -50,7 +50,7 @@ describe('refreshSession', { concurrent: false }, () => {
 		expect(jar.get('refresh_token')).toBe('old-r');
 	});
 
-	it('drops a refresh token the API rejects', async () => {
+	it('keeps a refresh token the API rejects until the user signs in again', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 401 }))
@@ -59,6 +59,6 @@ describe('refreshSession', { concurrent: false }, () => {
 
 		await refreshSession(cookies, {});
 
-		expect(jar.has('refresh_token')).toBe(false);
+		expect(jar.get('refresh_token')).toBe('old-r');
 	});
 });
