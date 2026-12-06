@@ -1043,26 +1043,13 @@
 			onchange={handleFolder}
 		/>
 		<Button
-			class="hidden rounded-full px-5 shadow-sm sm:inline-flex"
+			class="rounded-full px-5 shadow-sm"
 			onclick={(event: MouseEvent) => openMenuBelow(event.currentTarget as HTMLElement, newMenu())}
 		>
 			<Plus class="size-4" />
 			{m['files.new']({})}
 		</Button>
 	</div>
-
-	<!-- Phones get a floating "New" button within thumb reach. -->
-	<button
-		class="fixed right-5 bottom-6 z-40 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg transition-transform active:scale-95 sm:hidden"
-		class:hidden={selecting}
-		aria-label={m['files.new']({})}
-		onclick={(event: MouseEvent) => {
-			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-			menu = { x: rect.right, y: rect.top - 8, entries: newMenu() };
-		}}
-	>
-		<Plus class="size-6" />
-	</button>
 
 	{#if locked}
 		<div
@@ -1504,9 +1491,9 @@
 
 {#if preparing > 0 && !conflict}
 	<div
-		class="fixed bottom-24 left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg {selecting
-			? ''
-			: 'sm:bottom-6'}"
+		class="fixed left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg {selecting
+			? 'bottom-24'
+			: 'bottom-6'}"
 		role="status"
 	>
 		<LoaderCircle class="size-4 animate-spin text-muted-foreground" />
@@ -1516,7 +1503,9 @@
 
 {#if pending.length > 0}
 	<div
-		class="fixed right-5 bottom-24 z-[55] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-background shadow-xl sm:right-6 sm:bottom-4"
+		class="fixed right-5 bottom-4 z-[55] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-background shadow-xl sm:right-6 {selecting
+			? 'max-sm:bottom-24'
+			: ''}"
 		role="status"
 	>
 		<div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2.5">
