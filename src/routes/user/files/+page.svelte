@@ -1290,6 +1290,7 @@
 								<span
 									class="order-2 flex items-start gap-2 pt-1.5 pr-1 pl-3 sm:order-1 sm:items-center sm:pb-1.5"
 								>
+									<span class="flex max-sm:hidden">{@render itemCheckbox(entry, active)}</span>
 									<Icon class="size-4 shrink-0 text-muted-foreground max-sm:hidden" />
 									<button
 										type="button"
@@ -1315,7 +1316,9 @@
 										aria-label={m['files.open']({})}
 										onclick={() => open(entry)}
 									></button>
-									<span class="absolute top-2 left-2 z-10 flex rounded-md bg-background/80 p-1">
+									<span
+										class="absolute top-2 left-2 z-10 flex rounded-md bg-background/80 p-1 sm:hidden"
+									>
 										{@render itemCheckbox(entry, active)}
 									</span>
 									{#if thumbnailOf(file)}
