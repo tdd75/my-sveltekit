@@ -13,7 +13,6 @@
 	const me = useUserProfile();
 	const columns: Column<ManagedUser>[] = [
 		{ label: m['admin.user']({}), sort: 'email', width: 'minmax(0,1fr)', cell: userCell },
-		{ label: m['admin.role']({}), width: '12rem', cell: roleCell },
 		{
 			label: m['admin.created_at']({}),
 			sort: 'id',
@@ -21,7 +20,8 @@
 			width: '8rem',
 			mobile: 'hidden',
 			cell: createdCell
-		}
+		},
+		{ label: m['admin.role']({}), width: '12rem', mobile: 'end', cell: roleCell }
 	];
 
 	let directory = $state<ReturnType<typeof UserDirectory>>();
@@ -99,7 +99,7 @@
 {/snippet}
 
 {#snippet actions()}
-	<div class="grid w-full gap-2 text-sm sm:w-auto sm:grid-cols-2">
+	<div class="hidden w-full gap-2 text-sm sm:grid sm:w-auto sm:grid-cols-2">
 		<p class="flex items-start gap-2 rounded-md border p-3">
 			<ShieldCheck class="mt-0.5 size-4 shrink-0 text-primary" />
 			<span>
