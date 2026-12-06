@@ -1,0 +1,47 @@
+<script lang="ts">
+	import { Dialog } from 'bits-ui';
+	import { UserRound } from '@lucide/svelte';
+	import ProfileContent from './profile-content.svelte';
+	import { settingsDialog } from './settings-dialog.svelte.js';
+	import * as m from '#lib/paraglide/messages.js';
+
+	const sections = [{ id: 'profile', label: m['profile.title']({}), icon: UserRound }] as const;
+</script>
+
+<Dialog.Root bind:open={settingsDialog.open}>
+	<Dialog.Portal>
+		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
+		<Dialog.Content
+			onOpenAutoFocus={(event) => event.preventDefault()}
+			class="fixed top-1/2 left-1/2 z-50 flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-background shadow-xl outline-none sm:h-[min(48rem,calc(100dvh-4rem))] sm:flex-row"
+		>
+			<nav
+				class="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2 sm:w-56 sm:flex-col sm:items-stretch sm:border-r sm:border-b-0 sm:bg-muted/30 sm:p-3"
+			>
+				<Dialog.Title class="sr-only px-2 pt-1 pb-3 text-lg font-semibold sm:not-sr-only">
+					{m['settings.title']({})}
+				</Dialog.Title>
+				{#each sections as section (section.id)}
+					{@const Icon = section.icon}
+					<button
+						type="button"
+						class="flex shrink-0 items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent sm:py-2 {settingsDialog.section ===
+						section.id
+							? 'bg-accent'
+							: 'text-muted-foreground'}"
+						aria-current={settingsDialog.section === section.id ? 'page' : undefined}
+						onclick={() => (settingsDialog.section = section.id)}
+					>
+						<Icon class="size-4" />
+						{section.label}
+					</button>
+				{/each}
+			</nav>
+			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+				{#if settingsDialog.section === 'profile'}
+					<ProfileContent inDialog />
+				{/if}
+			</div>
+		</Dialog.Content>
+	</Dialog.Portal>
+</Dialog.Root>

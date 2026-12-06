@@ -27,7 +27,7 @@
 	import { Dialog } from 'bits-ui';
 	import { X } from '@lucide/svelte';
 
-	/** Inside the profile dialog: a fixed header with a close button and a scrolling body. */
+	/** Inside the settings dialog: a fixed header with a close button and a scrolling body. */
 	let { inDialog = false }: { inDialog?: boolean } = $props();
 
 	let profile: UserProfile | null = $state(null);
@@ -142,10 +142,10 @@
 >
 	<div class="min-w-0">
 		{#if inDialog}
-			<Dialog.Title class="text-xl font-bold sm:text-2xl">{m['profile.title']({})}</Dialog.Title>
-			<Dialog.Description class="mt-1 hidden text-sm text-muted-foreground sm:block">
+			<h2 class="text-lg font-semibold sm:text-xl">{m['profile.title']({})}</h2>
+			<p class="mt-0.5 hidden text-sm text-muted-foreground sm:block">
 				{m['profile.description']({})}
-			</Dialog.Description>
+			</p>
 		{:else}
 			<h1 class="text-3xl font-bold">{m['profile.title']({})}</h1>
 			<p class="mt-2 text-muted-foreground">{m['profile.description']({})}</p>

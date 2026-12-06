@@ -1,14 +1,24 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { DropdownMenu } from 'bits-ui';
-	import { Check, ChevronRight, LogOut, Monitor, Moon, Sun, SunMoon, User } from '@lucide/svelte';
+	import {
+		Check,
+		ChevronRight,
+		LogOut,
+		Monitor,
+		Moon,
+		Settings,
+		Sun,
+		SunMoon,
+		User
+	} from '@lucide/svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { authService, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import { themeStore, type ThemeMode } from '#lib/stores/theme.svelte.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
-	import { openProfile } from '#lib/components/app/profile-dialog/index.js';
+	import { openSettings } from '#lib/components/app/settings-dialog/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { displayName } from '#lib/utils.js';
 
@@ -81,9 +91,9 @@
 			</div>
 		{/if}
 		<div class="p-1">
-			<DropdownMenu.Item class={itemClass} onclick={openProfile}>
-				<User class="h-4 w-4" />
-				{m['nav.profile']({})}
+			<DropdownMenu.Item class={itemClass} onclick={() => openSettings()}>
+				<Settings class="h-4 w-4" />
+				{m['nav.settings']({})}
 			</DropdownMenu.Item>
 		</div>
 		<div class="border-t p-1">

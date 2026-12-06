@@ -6,7 +6,7 @@
 	import Navigation from '#lib/components/app/navigation.svelte';
 	import UpdateBanner from '#lib/components/app/update-banner.svelte';
 	import PasskeyPrompt from '#lib/components/app/passkey-prompt.svelte';
-	import { ProfileDialog } from '#lib/components/app/profile-dialog/index.js';
+	import { SettingsDialog } from '#lib/components/app/settings-dialog/index.js';
 	import { SiteFooter } from '#lib/components/app/legal/index.js';
 	import SessionEndedBanner from '#lib/components/app/session-ended-banner.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.js';
@@ -62,7 +62,7 @@
 	<SessionEndedBanner />
 	<PasskeyPrompt />
 	{#if authStore.isAuthenticated}
-		<ProfileDialog />
+		<SettingsDialog />
 	{/if}
 </QueryClientProvider>
 
