@@ -17,7 +17,7 @@
 	const me = useUserProfile();
 	const columns: Column<ManagedUser>[] = [
 		{ label: m['admin.user']({}), sort: 'email', width: 'minmax(0,1fr)', cell: userCell },
-		{ label: m['admin.used']({}), width: '14rem', cell: usedCell },
+		{ label: m['admin.used']({}), width: '14rem', mobile: 'full', cell: usedCell },
 		{ label: m['admin.files']({}), width: '6rem', cell: filesCell },
 		{ label: m['admin.share_links']({}), width: '6rem', cell: sharedCell },
 		{ label: m['admin.limit']({}), width: '11rem', cell: limitCell }

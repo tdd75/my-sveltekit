@@ -159,14 +159,14 @@
 	}
 </script>
 
-<div class="mx-auto max-w-6xl px-5 py-8 sm:px-6">
-	<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+<div class="mx-auto max-w-6xl px-5 py-6 sm:px-6 sm:py-8">
+	<div class="mb-4 flex flex-wrap items-end justify-between gap-4 sm:mb-6">
 		<div>
-			<h1 class="flex items-center gap-2 text-3xl font-bold">
-				<Icon class="size-7" />
+			<h1 class="flex items-center gap-2 text-2xl font-bold sm:text-3xl">
+				<Icon class="size-6 sm:size-7" />
 				{title}
 			</h1>
-			<p class="mt-2 text-muted-foreground">{description(count)}</p>
+			<p class="mt-1 text-sm text-muted-foreground sm:mt-2 sm:text-base">{description(count)}</p>
 		</div>
 		{@render actions?.()}
 	</div>

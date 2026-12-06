@@ -11,8 +11,8 @@
 		/** Grid track, e.g. `8rem` or `minmax(0,1fr)`; its rem minimum decides when the table fits. */
 		width: string;
 		cell: Snippet<[T]>;
-		/** Too narrow for every column, cells stack: `hidden` leaves this one and its header out, `end` pins it right (keep those last). Content marked `dt-narrow-only` shows only then. */
-		mobile?: 'hidden' | 'end';
+		/** Too narrow for every column, the first cell takes a line and the rest flow after it: `full` gives this one a line too, `hidden` leaves it and its header out, `end` pins it right (keep those last). Content marked `dt-narrow-only` shows only then. */
+		mobile?: 'hidden' | 'end' | 'full';
 	}
 </script>
 
@@ -157,9 +157,15 @@
 							onclick={(event) => selection.toggle(id, keys, event.shiftKey)}
 						/>
 					{/if}
-					<div class="dt-stack flex min-w-0 flex-1 flex-col gap-2">
+					<div class="dt-stack flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
 						{#each stacked as column, index (index)}
-							<div class={['min-w-0', column.mobile === 'hidden' && 'dt-narrow-hidden hidden']}>
+							<div
+								class={[
+									'min-w-0',
+									(index === 0 || column.mobile === 'full') && 'basis-full',
+									column.mobile === 'hidden' && 'dt-narrow-hidden hidden'
+								]}
+							>
 								{@render column.cell(item)}
 							</div>
 						{/each}
