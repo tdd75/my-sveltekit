@@ -4,6 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { openProfile } from '#lib/components/app/profile-dialog/index.js';
 
 	const isAuthenticated = $derived(authStore.isAuthenticated);
 </script>
@@ -23,7 +24,7 @@
 	<div class="mt-8 flex gap-3">
 		{#if isAuthenticated}
 			<Button href="/user/files">{m['home.open_files']({})}</Button>
-			<Button variant="outline" href="/user/profile">{m['home.open_profile']({})}</Button>
+			<Button variant="outline" onclick={openProfile}>{m['home.open_profile']({})}</Button>
 		{:else}
 			<Button href="/auth/register">{m['home.get_started']({})}</Button>
 			<Button variant="outline" href="/auth/login">{m['home.login']({})}</Button>

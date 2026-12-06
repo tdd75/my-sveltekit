@@ -16,6 +16,7 @@
 		type MenuState
 	} from '#lib/components/app/context-menu/index.js';
 	import { MoveDialog } from '#lib/components/app/move-dialog/index.js';
+	import { openProfile } from '#lib/components/app/profile-dialog/index.js';
 	import { SelectionBar, SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
 	import { DataTable, type Column } from '#lib/components/app/data-table/index.js';
 	import {
@@ -1078,7 +1079,7 @@
 				<MailWarning class="size-5 shrink-0 text-amber-500" />
 				{m['files.locked']({})}
 			</p>
-			<Button size="sm" href="/user/profile">{m['files.verify_now']({})}</Button>
+			<Button size="sm" onclick={openProfile}>{m['files.verify_now']({})}</Button>
 		</div>
 	{/if}
 

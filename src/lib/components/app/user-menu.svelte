@@ -8,6 +8,7 @@
 	import { themeStore, type ThemeMode } from '#lib/stores/theme.svelte.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
 	import { UserAvatar } from '#lib/components/app/user-avatar/index.js';
+	import { openProfile } from '#lib/components/app/profile-dialog/index.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { displayName } from '#lib/utils.js';
 
@@ -80,7 +81,7 @@
 			</div>
 		{/if}
 		<div class="p-1">
-			<DropdownMenu.Item class={itemClass} onclick={() => goto('/user/profile')}>
+			<DropdownMenu.Item class={itemClass} onclick={openProfile}>
 				<User class="h-4 w-4" />
 				{m['nav.profile']({})}
 			</DropdownMenu.Item>
