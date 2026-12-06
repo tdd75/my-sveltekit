@@ -17,7 +17,6 @@
 	} from '#lib/components/app/context-menu/index.js';
 	import { MoveDialog } from '#lib/components/app/move-dialog/index.js';
 	import { SelectionBar, SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
-	import SortHeader from '#lib/components/app/sort-header.svelte';
 	import { DataTable, type Column } from '#lib/components/app/data-table/index.js';
 	import {
 		fileService,
@@ -920,31 +919,6 @@
 	</div>
 {/snippet}
 
-{#snippet selectAllBox()}
-	<input
-		type="checkbox"
-		class="size-4 cursor-pointer accent-primary"
-		aria-label={m['files.select_all']({})}
-		checked={entries.length > 0 && selected.size === entries.length}
-		indeterminate={selected.size > 0 && selected.size < entries.length}
-		onchange={() => selected.toggleAll(entries.map((entry) => entry.key))}
-	/>
-{/snippet}
-
-{#snippet sortHeaders()}
-	{#each columns as column, index (index)}
-		{#if column.sort}
-			<SortHeader
-				label={column.label ?? ''}
-				field={column.sort}
-				{order}
-				onSort={setSortOrder}
-				descFirst={column.descFirst}
-			/>
-		{/if}
-	{/each}
-{/snippet}
-
 {#snippet itemCheckbox(entry: Entry, active: boolean)}
 	<input
 		type="checkbox"
@@ -1264,12 +1238,6 @@
 			</p>
 		</div>
 	{:else if view === 'grid'}
-		<div
-			class="mb-4 flex items-center gap-3 rounded-lg border bg-card px-4 py-2 text-xs font-medium text-muted-foreground"
-		>
-			{@render selectAllBox()}
-			<div class="flex gap-4">{@render sortHeaders()}</div>
-		</div>
 		{#if sortedFolders.length > 0}
 			<h2 class="mb-2 text-sm font-medium text-muted-foreground">{m['files.folders']({})}</h2>
 			<div class="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">

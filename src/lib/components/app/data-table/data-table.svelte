@@ -11,7 +11,7 @@
 		/** Grid track from `md` up, e.g. `8rem` or `minmax(0,1fr)`. */
 		width: string;
 		cell: Snippet<[T]>;
-		/** Small screens stack the cells: `hidden` leaves this one out, `end` pins it right (keep those last). */
+		/** Small screens stack the cells: `hidden` leaves this one and its header out, `end` pins it right (keep those last). */
 		mobile?: 'hidden' | 'end';
 	}
 </script>
@@ -76,17 +76,19 @@
 			/>
 		{/if}
 		{#each columns as column, index (index)}
-			{#if column.sort && onSort}
-				<SortHeader
-					label={column.label ?? ''}
-					field={column.sort}
-					{order}
-					{onSort}
-					descFirst={column.descFirst}
-				/>
-			{:else}
-				<span class="max-md:hidden">{column.label ?? ''}</span>
-			{/if}
+			<div class={['min-w-0', (column.mobile === 'hidden' || !column.sort) && 'max-md:hidden']}>
+				{#if column.sort && onSort}
+					<SortHeader
+						label={column.label ?? ''}
+						field={column.sort}
+						{order}
+						{onSort}
+						descFirst={column.descFirst}
+					/>
+				{:else}
+					{column.label ?? ''}
+				{/if}
+			</div>
 		{/each}
 	</div>
 	{#if loading}
