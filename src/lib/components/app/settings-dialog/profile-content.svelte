@@ -235,18 +235,18 @@
 					</div>
 					<div class="grid gap-4 md:grid-cols-2">
 						<div class="space-y-2">
-							<Label for="email">{m['profile.email_label']({})}</Label>
-							<div class="relative">
-								<Input id="email" value={profile.email} disabled class="bg-muted/50 pr-28" />
-								<div class="absolute inset-y-0 right-1.5 flex items-center">
-									{#if profile.email_verified}
-										<span class="flex items-center gap-1 px-1.5 text-xs font-medium text-green-600">
-											<BadgeCheck class="size-4" />
-											{m['verify.badge']({})}
-										</span>
-									{/if}
-								</div>
+							<div class="flex items-center justify-between gap-2">
+								<Label for="email">{m['profile.email_label']({})}</Label>
+								{#if profile.email_verified}
+									<span
+										class="flex items-center gap-1 text-xs leading-none font-medium text-green-600"
+									>
+										<BadgeCheck class="size-3.5" />
+										{m['verify.badge']({})}
+									</span>
+								{/if}
 							</div>
+							<Input id="email" value={profile.email} disabled class="bg-muted/50" />
 						</div>
 						<div class="space-y-2">
 							<Label for="phone">{m['profile.phone_label']({})}</Label>
