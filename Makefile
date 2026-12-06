@@ -83,7 +83,7 @@ commit-amend:
 deploy:
 	docker network create web 2>/dev/null || true
 	docker compose -f docker-compose.prod.yml build frontend
-	scripts/rollout.sh frontend -f docker-compose.prod.yml
+	scripts/rollout.sh frontend frontend 3000 -f docker-compose.prod.yml
 
 .PHONY: docker-prod
 docker-prod:
