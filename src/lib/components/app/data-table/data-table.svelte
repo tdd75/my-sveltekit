@@ -8,10 +8,10 @@
 		sort?: string;
 		/** Sort descending on the first click, e.g. dates and sizes. */
 		descFirst?: boolean;
-		/** Grid track from `md` up, e.g. `8rem` or `minmax(0,1fr)`. */
+		/** Grid track, e.g. `8rem` or `minmax(0,1fr)`; its rem minimum decides when the table fits. */
 		width: string;
 		cell: Snippet<[T]>;
-		/** Small screens stack the cells: `hidden` leaves this one and its header out, `end` pins it right (keep those last). */
+		/** Too narrow for every column, cells stack: `hidden` leaves this one and its header out, `end` pins it right (keep those last). Content marked `dt-narrow-only` shows only then. */
 		mobile?: 'hidden' | 'end';
 	}
 </script>
@@ -55,14 +55,35 @@
 	const template = $derived(
 		[...(selection ? ['1.25rem'] : []), ...columns.map((column) => column.width)].join(' ')
 	);
+	const id = $props.id();
+	// Flexible tracks without a rem minimum count as 10rem.
+	const remOf = (width: string) =>
+		Number(/^([\d.]+)rem$/.exec(width)?.[1] ?? /^minmax\(([\d.]+)rem/.exec(width)?.[1] ?? 10);
+	const tracks = $derived([
+		...(selection ? [1.25] : []),
+		...columns.map((column) => remOf(column.width))
+	]);
+	// Tracks, 1rem gaps and 2rem of padding.
+	const fitsAt = $derived(tracks.reduce((sum, rem) => sum + rem, 0) + tracks.length - 1 + 2);
+	const wideStyle = $derived(
+		`<style>@container (min-width: ${fitsAt}rem) {` +
+			`#${id} .dt-row { display: grid; grid-template-columns: var(--columns); align-items: center; gap: 1rem; }` +
+			`#${id} .dt-stack { display: contents; }` +
+			`#${id} .dt-narrow-hidden { display: block; }` +
+			`#${id} .dt-narrow-only { display: none; }` +
+			`#${id} .dt-check { margin-top: 0; }` +
+			`}</style>`
+	);
 	const stacked = $derived(columns.filter((column) => column.mobile !== 'end'));
 	const pinned = $derived(columns.filter((column) => column.mobile === 'end'));
 	const selectedCount = $derived(selection ? keys.filter((id) => selection.has(id)).length : 0);
 </script>
 
-<div class="overflow-hidden rounded-lg border bg-card">
+<div {id} class="@container overflow-hidden rounded-lg border bg-card">
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- built from the column widths above -->
+	{@html wideStyle}
 	<div
-		class="table-grid flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-xs font-medium text-muted-foreground md:gap-4"
+		class="dt-row flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-xs font-medium text-muted-foreground"
 		style="--columns: {template}"
 	>
 		{#if selection}
@@ -76,7 +97,12 @@
 			/>
 		{/if}
 		{#each columns as column, index (index)}
-			<div class={['min-w-0', (column.mobile === 'hidden' || !column.sort) && 'max-md:hidden']}>
+			<div
+				class={[
+					'min-w-0',
+					(column.mobile === 'hidden' || !column.sort) && 'dt-narrow-hidden hidden'
+				]}
+			>
 				{#if column.sort && onSort}
 					<SortHeader
 						label={column.label ?? ''}
@@ -112,7 +138,7 @@
 				{@const active = selection?.has(id) ?? false}
 				<li
 					class={[
-						'table-grid flex items-start gap-3 px-4 text-sm transition-colors md:items-center md:gap-4',
+						'dt-row flex items-start gap-3 px-4 text-sm transition-colors',
 						dense ? 'py-1.5' : 'py-3',
 						active && 'bg-primary/5'
 					]}
@@ -121,15 +147,15 @@
 					{#if selection}
 						<input
 							type="checkbox"
-							class="mt-2 size-4 shrink-0 cursor-pointer accent-primary md:mt-0"
+							class="dt-check mt-2 size-4 shrink-0 cursor-pointer accent-primary"
 							aria-label={selectLabel?.(item)}
 							checked={active}
 							onclick={(event) => selection.toggle(id, keys, event.shiftKey)}
 						/>
 					{/if}
-					<div class="flex min-w-0 flex-1 flex-col gap-2 md:contents">
+					<div class="dt-stack flex min-w-0 flex-1 flex-col gap-2">
 						{#each stacked as column, index (index)}
-							<div class={['min-w-0', column.mobile === 'hidden' && 'max-md:hidden']}>
+							<div class={['min-w-0', column.mobile === 'hidden' && 'dt-narrow-hidden hidden']}>
 								{@render column.cell(item)}
 							</div>
 						{/each}
@@ -142,12 +168,3 @@
 		</ul>
 	{/if}
 </div>
-
-<style>
-	@media (min-width: 48rem) {
-		.table-grid {
-			display: grid;
-			grid-template-columns: var(--columns);
-		}
-	}
-</style>

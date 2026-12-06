@@ -97,14 +97,14 @@
 
 {#snippet filesCell(user: ManagedUser)}
 	<span class="text-muted-foreground">
-		<span class="md:hidden">{`${m['admin.files']({})}: `}</span>{user.storage?.file_count ?? 0}
+		<span class="dt-narrow-only">{`${m['admin.files']({})}: `}</span>{user.storage?.file_count ?? 0}
 	</span>
 {/snippet}
 
 {#snippet sharedCell(user: ManagedUser)}
 	<span class="text-muted-foreground">
-		<span class="md:hidden">{`${m['admin.share_links']({})}: `}</span>{user.storage?.shared_count ??
-			0}
+		<span class="dt-narrow-only">{`${m['admin.share_links']({})}: `}</span>{user.storage
+			?.shared_count ?? 0}
 	</span>
 {/snippet}
 

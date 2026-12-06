@@ -969,7 +969,7 @@
 					</span>
 				{/if}
 			</span>
-			<span class="block text-xs text-muted-foreground md:hidden">
+			<span class="dt-narrow-only block text-xs text-muted-foreground">
 				{entry.kind === 'folder'
 					? `${formatBytes(entry.folder.size ?? 0)} · ${formatDate(entry.folder.created_at)}`
 					: `${formatBytes(entry.file.size)} · ${formatDate(entry.file.created_at)}`}
