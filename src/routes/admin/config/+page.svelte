@@ -123,17 +123,16 @@
 									: ''}"
 							>
 								<div class="min-w-0 space-y-1">
-									<p class="flex flex-wrap items-center gap-2 font-medium">
-										{config.description}
+									<p class="flex flex-wrap items-center gap-2 font-mono text-sm font-medium">
+										{config.key}
 										{#if config.updated_at}
 											<span
-												class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+												class="rounded-full bg-primary/10 px-2 py-0.5 font-sans text-xs font-medium text-primary"
 											>
 												{m['admin.config_custom']({})}
 											</span>
 										{/if}
 									</p>
-									<p class="font-mono text-xs text-muted-foreground">{config.key}</p>
 									<p class="text-xs text-muted-foreground">
 										{m['admin.config_default']({
 											value: config.default_value,
