@@ -10,15 +10,36 @@
 	let configs = $state<SystemConfig[] | null>(null);
 	let drafts = $state<Record<string, number>>({});
 	let errors = $state<Record<string, string>>({});
-	let saving = $state<string | null>(null);
+	let saving = $state(false);
 	let error = $state('');
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
+	const sectionLabels: Record<string, () => string> = {
+		export: () => m['admin.config_section_export']({}),
+		download: () => m['admin.config_section_download']({}),
+		upload: () => m['admin.config_section_upload']({})
+	};
+
+	// Keys are grouped by their prefix, e.g. `export.queue_max` belongs to "export".
+	const sections = $derived.by(() => {
+		const groups: { name: string; items: SystemConfig[] }[] = [];
+		for (const config of configs ?? []) {
+			const name = config.key.split('.')[0];
+			const group = groups.find((item) => item.name === name);
+			if (group) group.items.push(config);
+			else groups.push({ name, items: [config] });
+		}
+		return groups;
+	});
+	const changed = $derived(
+		(configs ?? []).filter((config) => Number(drafts[config.key]) !== config.value)
+	);
+
 	onMount(async () => {
 		try {
 			configs = await configService.list();
-			drafts = Object.fromEntries(configs.map((config) => [config.key, config.value]));
+			discard();
 		} catch (err) {
 			error = message(err);
 		}
@@ -34,36 +55,35 @@
 		noticeTimer = setTimeout(() => (notice = ''), 3000);
 	}
 
-	function replace(next: SystemConfig) {
-		configs = configs?.map((config) => (config.key === next.key ? next : config)) ?? null;
-		drafts[next.key] = next.value;
-		errors[next.key] = '';
+	function discard() {
+		drafts = Object.fromEntries((configs ?? []).map((config) => [config.key, config.value]));
+		errors = {};
 	}
 
-	async function save(event: SubmitEvent, config: SystemConfig) {
+	/** Saves every changed value; going back to the default drops the override instead. */
+	async function save(event: SubmitEvent) {
 		event.preventDefault();
-		saving = config.key;
-		try {
-			replace(await configService.update(config.key, Number(drafts[config.key])));
-			showNotice(m['admin.updated']({}));
-		} catch (err) {
-			errors[config.key] = message(err);
-		} finally {
-			saving = null;
+		saving = true;
+		errors = {};
+		let failed = false;
+		for (const config of changed) {
+			const value = Number(drafts[config.key]);
+			try {
+				let next: SystemConfig;
+				if (value === config.default_value && config.updated_at) {
+					await configService.reset(config.key);
+					next = { ...config, value, updated_at: null };
+				} else {
+					next = await configService.update(config.key, value);
+				}
+				configs = configs?.map((item) => (item.key === next.key ? next : item)) ?? null;
+			} catch (err) {
+				errors[config.key] = message(err);
+				failed = true;
+			}
 		}
-	}
-
-	async function reset(config: SystemConfig) {
-		saving = config.key;
-		try {
-			await configService.reset(config.key);
-			replace({ ...config, value: config.default_value, updated_at: null });
-			showNotice(m['admin.config_reset_done']({}));
-		} catch (err) {
-			errors[config.key] = message(err);
-		} finally {
-			saving = null;
-		}
+		saving = false;
+		if (!failed) showNotice(m['admin.updated']({}));
 	}
 </script>
 
@@ -81,76 +101,103 @@
 	{#if error}
 		<p class="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
 	{:else if !configs}
-		<div class="animate-pulse divide-y rounded-xl border" aria-busy="true">
-			{#each { length: 6 }, index (index)}
-				<div class="h-24 bg-muted/30"></div>
+		<div class="animate-pulse space-y-6" aria-busy="true">
+			{#each { length: 3 }, index (index)}
+				<div class="h-40 rounded-xl border bg-muted/30"></div>
 			{/each}
 		</div>
 	{:else}
-		<ul class="divide-y rounded-xl border">
-			{#each configs as config (config.key)}
-				{@const changed = Number(drafts[config.key]) !== config.value}
-				<li class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-					<div class="min-w-0 space-y-1">
-						<p class="flex flex-wrap items-center gap-2 font-medium">
-							{config.description}
-							{#if config.updated_at}
-								<span
-									class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
-								>
-									{m['admin.config_custom']({})}
-								</span>
-							{/if}
-						</p>
-						<p class="font-mono text-xs text-muted-foreground">{config.key}</p>
-						<p class="text-xs text-muted-foreground">
-							{m['admin.config_default']({
-								value: config.default_value,
-								min: config.min,
-								max: config.max
-							})}
-						</p>
-						{#if errors[config.key]}
-							<p class="text-sm text-destructive">{errors[config.key]}</p>
-						{/if}
-					</div>
-					<form class="flex shrink-0 items-center gap-2" onsubmit={(event) => save(event, config)}>
-						<Input
-							type="number"
-							required
-							step="1"
-							min={config.min}
-							max={config.max}
-							class="w-28"
-							aria-label={m['admin.config_value']({ key: config.key })}
-							bind:value={drafts[config.key]}
-						/>
-						<Button type="submit" size="sm" disabled={!changed || saving === config.key}>
-							{m['admin.save']({})}
-						</Button>
-						<!-- Always rendered so the inputs line up whether or not a row can be reset. -->
-						<Button
-							type="button"
-							variant="ghost"
-							size="icon"
-							class={config.updated_at ? '' : 'invisible'}
-							aria-label={m['admin.config_reset']({})}
-							title={m['admin.config_reset']({})}
-							disabled={!config.updated_at || saving === config.key}
-							onclick={() => reset(config)}
-						>
-							<RotateCcw class="size-4" />
-						</Button>
-					</form>
-				</li>
+		<form class="space-y-6" onsubmit={save}>
+			{#each sections as section (section.name)}
+				<section>
+					<h2 class="mb-2 text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+						{sectionLabels[section.name]?.() ?? section.name}
+					</h2>
+					<ul class="divide-y rounded-xl border">
+						{#each section.items as config (config.key)}
+							{@const draft = Number(drafts[config.key])}
+							<li
+								class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between {draft !==
+								config.value
+									? 'bg-primary/5'
+									: ''}"
+							>
+								<div class="min-w-0 space-y-1">
+									<p class="flex flex-wrap items-center gap-2 font-medium">
+										{config.description}
+										{#if config.updated_at}
+											<span
+												class="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+											>
+												{m['admin.config_custom']({})}
+											</span>
+										{/if}
+									</p>
+									<p class="font-mono text-xs text-muted-foreground">{config.key}</p>
+									<p class="text-xs text-muted-foreground">
+										{m['admin.config_default']({
+											value: config.default_value,
+											min: config.min,
+											max: config.max
+										})}
+									</p>
+									{#if errors[config.key]}
+										<p class="text-sm text-destructive">{errors[config.key]}</p>
+									{/if}
+								</div>
+								<div class="flex shrink-0 items-center gap-1">
+									<Input
+										type="number"
+										required
+										step="1"
+										min={config.min}
+										max={config.max}
+										class="h-9 w-28"
+										aria-label={m['admin.config_value']({ key: config.key })}
+										bind:value={drafts[config.key]}
+									/>
+									<!-- Always rendered so the inputs line up whether or not a row can be reset. -->
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon"
+										class="size-9 {draft === config.default_value ? 'invisible' : ''}"
+										aria-label={m['admin.config_reset']({})}
+										title={m['admin.config_reset']({})}
+										disabled={draft === config.default_value}
+										onclick={() => (drafts[config.key] = config.default_value)}
+									>
+										<RotateCcw class="size-4" />
+									</Button>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				</section>
 			{/each}
-		</ul>
+
+			<div
+				class="sticky bottom-0 -mx-5 flex justify-end gap-2 border-t bg-background/95 px-5 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-4"
+			>
+				<Button
+					type="button"
+					variant="ghost"
+					disabled={changed.length === 0 || saving}
+					onclick={discard}
+				>
+					{m['admin.cancel']({})}
+				</Button>
+				<Button type="submit" disabled={changed.length === 0 || saving}>
+					{m['admin.save']({})}
+				</Button>
+			</div>
+		</form>
 	{/if}
 </div>
 
 {#if notice}
 	<div
-		class="fixed bottom-6 left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
+		class="fixed bottom-20 left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
 		role="status"
 	>
 		{notice}
