@@ -78,12 +78,6 @@
 		{m['admin.config_description']({})}
 	</p>
 
-	{#if notice}
-		<p class="mb-4 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-600" role="status">
-			{notice}
-		</p>
-	{/if}
-
 	{#if error}
 		<p class="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{error}</p>
 	{:else if !configs}
@@ -134,22 +128,31 @@
 						<Button type="submit" size="sm" disabled={!changed || saving === config.key}>
 							{m['admin.save']({})}
 						</Button>
-						{#if config.updated_at}
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon"
-								aria-label={m['admin.config_reset']({})}
-								title={m['admin.config_reset']({})}
-								disabled={saving === config.key}
-								onclick={() => reset(config)}
-							>
-								<RotateCcw class="size-4" />
-							</Button>
-						{/if}
+						<!-- Always rendered so the inputs line up whether or not a row can be reset. -->
+						<Button
+							type="button"
+							variant="ghost"
+							size="icon"
+							class={config.updated_at ? '' : 'invisible'}
+							aria-label={m['admin.config_reset']({})}
+							title={m['admin.config_reset']({})}
+							disabled={!config.updated_at || saving === config.key}
+							onclick={() => reset(config)}
+						>
+							<RotateCcw class="size-4" />
+						</Button>
 					</form>
 				</li>
 			{/each}
 		</ul>
 	{/if}
 </div>
+
+{#if notice}
+	<div
+		class="fixed bottom-6 left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg"
+		role="status"
+	>
+		{notice}
+	</div>
+{/if}
