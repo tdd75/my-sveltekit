@@ -117,12 +117,13 @@
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	let error = $state('');
-	let zipProgress = $state<TaskProgress | null>(null);
+	let exports = $state<TaskProgress[]>([]);
 	let previewing = $state<StoredFile | null>(null);
 	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 	let previewText = $state<string | null>(null);
-	let stopWatching: (() => void) | undefined;
-	const EXPORT_KEY = 'files.export';
+	const watchers: Record<string, () => void> = {};
+	const EXPORT_KEY = 'files.exports';
+	type SavedExport = { id: string; at: number };
 	let fileInput: HTMLInputElement;
 	let folderInput: HTMLInputElement;
 
@@ -317,29 +318,38 @@
 	}
 
 	function watchExport(taskId: string) {
-		stopWatching?.();
-		zipProgress = { task_id: taskId, percent: 0, status: 'running', message: '', result: null };
-		stopWatching = fileService.watchTask(taskId, (progress) => (zipProgress = progress));
+		exports = [
+			...exports,
+			{ task_id: taskId, percent: 0, status: 'running', message: '', result: null }
+		];
+		const stop = fileService.watchTask(taskId, (progress) => {
+			exports = exports.map((item) => (item.task_id === taskId ? progress : item));
+		});
+		watchers[taskId] = stop;
 	}
 
-	/** Picks up an export started before a reload; the server keeps its status for an hour. */
-	function resumeExport() {
+	/** Exports started in this browser within the hour the server keeps their status. */
+	function savedExports(): SavedExport[] {
 		try {
-			const saved = JSON.parse(localStorage.getItem(EXPORT_KEY) ?? 'null');
-			if (saved?.id && Date.now() - saved.at < 60 * 60 * 1000) watchExport(saved.id);
-			else localStorage.removeItem(EXPORT_KEY);
+			const list = JSON.parse(localStorage.getItem(EXPORT_KEY) ?? '[]');
+			if (!Array.isArray(list)) return [];
+			return list.filter((item) => item?.id && Date.now() - item.at < 60 * 60 * 1000);
 		} catch {
-			// storage unavailable
+			return [];
 		}
 	}
 
-	function closeExport() {
-		zipProgress = null;
-		try {
-			localStorage.removeItem(EXPORT_KEY);
-		} catch {
-			// storage unavailable
-		}
+	function resumeExports() {
+		const saved = savedExports();
+		remember(EXPORT_KEY, JSON.stringify(saved));
+		for (const item of saved) watchExport(item.id);
+	}
+
+	function closeExport(taskId: string) {
+		watchers[taskId]?.();
+		delete watchers[taskId];
+		exports = exports.filter((item) => item.task_id !== taskId);
+		remember(EXPORT_KEY, JSON.stringify(savedExports().filter((item) => item.id !== taskId)));
 	}
 
 	function remember(key: string, value: string) {
@@ -436,7 +446,6 @@
 		const download: MenuEntry = {
 			label: m['files.download']({}),
 			icon: Download,
-			disabled: zipProgress?.status === 'running',
 			onSelect: () => downloadEntries(items)
 		};
 		if (items.length !== 1) return [download, move, 'separator', remove];
@@ -844,7 +853,7 @@
 		}
 		try {
 			const taskId = await fileService.exportZip(fileIds, folderIds);
-			remember(EXPORT_KEY, JSON.stringify({ id: taskId, at: Date.now() }));
+			remember(EXPORT_KEY, JSON.stringify([...savedExports(), { id: taskId, at: Date.now() }]));
 			watchExport(taskId);
 		} catch (err) {
 			error = message(err);
@@ -940,10 +949,10 @@
 		mounted = true;
 		load();
 		loadPath(folderId);
-		resumeExport();
+		resumeExports();
 	});
 	onDestroy(() => {
-		stopWatching?.();
+		for (const stop of Object.values(watchers)) stop();
 		clearTimeout(noticeTimer);
 		clearTimeout(searchTimer);
 	});
@@ -1230,30 +1239,30 @@
 		</p>
 	{/if}
 
-	{#if zipProgress}
+	{#each exports as progress (progress.task_id)}
 		<Card class="mb-4">
 			<CardContent class="space-y-2">
 				<div class="flex justify-between gap-4 text-sm">
-					<span>{zipProgress.message || m['files.export_waiting']({})}</span>
-					<span>{zipProgress.percent}%</span>
+					<span>{progress.message || m['files.export_waiting']({})}</span>
+					<span>{progress.percent}%</span>
 				</div>
-				{@render progressBar(zipProgress.percent, zipProgress.status === 'failed')}
+				{@render progressBar(progress.percent, progress.status === 'failed')}
 				<div class="flex gap-2">
-					{#if zipProgress.result?.download_url}
-						<Button size="sm" href={zipProgress.result.download_url}>
+					{#if progress.result?.download_url}
+						<Button size="sm" href={progress.result.download_url}>
 							<Download class="size-4" />
 							{m['files.download_zip']({})}
 						</Button>
 					{/if}
-					{#if zipProgress.status !== 'running'}
-						<Button size="sm" variant="ghost" onclick={closeExport}>
+					{#if progress.status !== 'running'}
+						<Button size="sm" variant="ghost" onclick={() => closeExport(progress.task_id)}>
 							{m['files.close']({})}
 						</Button>
 					{/if}
 				</div>
 			</CardContent>
 		</Card>
-	{/if}
+	{/each}
 
 	{#if loading && entries.length === 0}
 		{@const placeholders = 8}
@@ -1753,7 +1762,6 @@
 	<SelectionBarAction
 		label={m['files.download']({})}
 		icon={Download}
-		hidden={zipProgress?.status === 'running'}
 		onclick={() => downloadEntries(selectedEntries)}
 	/>
 	<SelectionBarAction
