@@ -255,7 +255,6 @@
 	"verify.success": "Your email is verified. Sign in to continue.",
 	"verify.failed": "Could not verify your email",
 	"verify.go_files": "Go to Files",
-	"verify.go_profile": "Back to profile",
 	"verify.go_home": "Go home",
 	"files.locked": "Verify your email to get 2 GB of free storage and start uploading.",
 	"files.verify_now": "Verify now",

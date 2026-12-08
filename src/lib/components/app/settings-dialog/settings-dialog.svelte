@@ -56,9 +56,9 @@
 			</nav>
 			<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 				{#if settingsDialog.section === 'profile'}
-					<ProfileContent inDialog />
+					<ProfileContent />
 				{:else if settingsDialog.section === 'security'}
-					<SecurityContent inDialog />
+					<SecurityContent />
 				{:else if settingsDialog.section === 'appearance'}
 					<AppearanceContent />
 				{/if}

@@ -25,7 +25,6 @@
 	import { openSettings } from './settings-dialog.svelte.js';
 
 	/** Inside the settings dialog: a fixed header with a close button and a scrolling body. */
-	let { inDialog = false }: { inDialog?: boolean } = $props();
 
 	let profile: UserProfile | null = $state(null);
 	let loading = $state(true);
@@ -138,23 +137,13 @@
 	</Button>
 {/snippet}
 
-{#if inDialog}
-	<SectionHeader
-		title={m['profile.title']({})}
-		description={m['profile.description']({})}
-		actions={saveButton}
-	/>
-{:else}
-	<div class="mb-8 flex items-center justify-between gap-4">
-		<div class="min-w-0">
-			<h1 class="text-3xl font-bold">{m['profile.title']({})}</h1>
-			<p class="mt-2 text-muted-foreground">{m['profile.description']({})}</p>
-		</div>
-		{@render saveButton()}
-	</div>
-{/if}
+<SectionHeader
+	title={m['profile.title']({})}
+	description={m['profile.description']({})}
+	actions={saveButton}
+/>
 
-<div class={inDialog ? 'min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6' : ''}>
+<div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
 	{#if loading}
 		<Card>
 			<CardContent class="flex items-center justify-center py-12">
@@ -182,11 +171,7 @@
 			>
 				<LockKeyhole class="hidden size-5 shrink-0 text-amber-600 sm:block dark:text-amber-400" />
 				<p class="flex-1 text-sm">{m['profile.no_password']({})}</p>
-				<Button
-					size="sm"
-					href={inDialog ? undefined : '#password'}
-					onclick={inDialog ? () => openSettings('security') : undefined}
-				>
+				<Button size="sm" onclick={() => openSettings('security')}>
 					{m['profile.set_password']({})}
 				</Button>
 			</div>

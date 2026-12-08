@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { apiURL, createUser, login, logout } from './helpers';
+import { apiURL, createUser, login, logout, openSettings } from './helpers';
 
 test('sign-in suggests a passkey, which then signs the user in', async ({ page, playwright }) => {
 	const cdp = await page.context().newCDPSession(page);
@@ -19,7 +19,7 @@ test('sign-in suggests a passkey, which then signs the user in', async ({ page, 
 	const prompt = page.getByRole('dialog', { name: 'Sign in faster with a passkey' });
 	await prompt.getByRole('button', { name: 'Add a passkey' }).click();
 	await expect(prompt).toBeHidden();
-	await page.goto('/user/profile');
+	await openSettings(page, 'Security');
 	await expect(page.getByText(/^Added /)).toBeVisible();
 
 	await logout(page);
@@ -28,7 +28,7 @@ test('sign-in suggests a passkey, which then signs the user in', async ({ page, 
 	expect((await signIn).status()).toBe(204);
 	await expect(page).toHaveURL(/\/$/);
 
-	await page.goto('/user/profile');
+	await openSettings(page, 'Security');
 	await expect(page.getByText(/^Last used /)).toBeVisible();
 });
 
@@ -50,7 +50,7 @@ test('dismissed passkey suggestion stays away', async ({ page, playwright }) => 
 	await prompt.getByRole('button', { name: 'Not now' }).click();
 	await expect(prompt).toBeHidden();
 
-	await page.goto('/user/profile');
+	await openSettings(page, 'Security');
 	await expect(page.getByRole('listitem').filter({ hasText: 'Google' })).toContainText(
 		'Not linked'
 	);

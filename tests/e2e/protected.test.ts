@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { apiURL, createUser, login } from './helpers';
+import { apiURL, createUser, login, openSettings } from './helpers';
 
 test('protected pages redirect guests to login @smoke', async ({ page }) => {
-	await page.goto('/user/profile');
+	await page.goto('/user/files');
 	await expect(page).toHaveURL(/\/auth\/login$/);
 });
 
@@ -12,7 +12,7 @@ test('authenticated user can update profile information persisted by the backend
 }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/profile');
+	await openSettings(page);
 	await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
 	await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
 	await page.getByLabel('First Name').fill('Jane');
@@ -22,7 +22,7 @@ test('authenticated user can update profile information persisted by the backend
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	expect((await response).ok()).toBe(true);
 	await expect(page.getByText('Profile updated successfully!')).toBeVisible();
-	await page.reload();
+	await openSettings(page);
 	await expect(page.getByLabel('First Name')).toHaveValue('Jane');
 });
 
@@ -32,7 +32,7 @@ test('change password keeps submit disabled until the form is valid', async ({
 }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/profile');
+	await openSettings(page, 'Security');
 	const submit = page.getByRole('button', { name: 'Change Password', exact: true });
 	await expect(submit).toBeDisabled();
 	await page.getByLabel('Current Password').fill(user.password);
@@ -49,7 +49,7 @@ test('change password keeps submit disabled until the form is valid', async ({
 test('changed password works for a new login', async ({ page, playwright }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/profile');
+	await openSettings(page, 'Security');
 	const password = 'Changed-password123@';
 	await page.getByLabel('Current Password').fill(user.password);
 	await page.getByLabel('New Password', { exact: true }).fill(password);
@@ -62,6 +62,6 @@ test('changed password works for a new login', async ({ page, playwright }) => {
 	await expect(page.getByText('Password changed successfully!')).toBeVisible();
 	await page.context().clearCookies();
 	await login(page, { ...user, password });
-	await page.goto('/user/profile');
+	await openSettings(page);
 	await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
 });

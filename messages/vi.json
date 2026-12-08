@@ -255,7 +255,6 @@
 	"verify.success": "Email của bạn đã được xác nhận. Hãy đăng nhập để tiếp tục.",
 	"verify.failed": "Không thể xác thực email",
 	"verify.go_files": "Đến trang Tệp",
-	"verify.go_profile": "Về hồ sơ",
 	"verify.go_home": "Về trang chủ",
 	"files.locked": "Xác thực email để nhận 2 GB lưu trữ miễn phí và bắt đầu tải tệp lên.",
 	"files.verify_now": "Xác thực ngay",

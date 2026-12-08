@@ -43,6 +43,14 @@ export async function login(page: Page, user: { email: string; password: string 
 	await expect(page).toHaveURL(`${frontendURL}/`);
 }
 
+/** Opens the settings dialog from the account menu at `section`. */
+export async function openSettings(page: Page, section: 'Profile' | 'Security' = 'Profile') {
+	await page.goto('/user/files');
+	await page.getByRole('button', { name: 'Account menu' }).click();
+	await page.getByRole('menuitem', { name: 'Settings' }).click();
+	await page.getByRole('dialog').getByRole('button', { name: section, exact: true }).click();
+}
+
 export async function logout(page: Page) {
 	await page.getByRole('button', { name: 'Account menu' }).click();
 	const response = page.waitForResponse((r) => r.url() === `${apiURL}/api/v1/auth/logout/`);

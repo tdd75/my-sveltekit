@@ -6,7 +6,8 @@ import {
 	logout,
 	newUser,
 	readEmailCode,
-	readVerifyLink
+	readVerifyLink,
+	openSettings
 } from './helpers';
 import { frontendURL } from './config';
 
@@ -37,7 +38,7 @@ test('user registers, enters the emailed code and lands signed in', async ({ pag
 	await page.getByLabel('Digit 1').click();
 	await page.keyboard.type(await readEmailCode(user.email, 'Confirm your email'));
 	await expect(page).toHaveURL(`${frontendURL}/`);
-	await page.goto('/user/profile');
+	await openSettings(page);
 	await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
 	await expect(page.getByLabel('First Name')).toHaveValue(user.first_name);
 	const cookies = await page.context().cookies();
@@ -69,14 +70,14 @@ test('user can log in and log out with real session cookies @smoke', async ({
 }) => {
 	const user = await createUser(playwright);
 	await login(page, user);
-	await page.goto('/user/profile');
+	await openSettings(page);
 	await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
 	await logout(page);
 	const cookies = await page.context().cookies();
 	expect(cookies.some((cookie) => ['access_token', 'refresh_token'].includes(cookie.name))).toBe(
 		false
 	);
-	await page.goto('/user/profile');
+	await page.goto('/user/files');
 	await expect(page).toHaveURL(/\/auth\/login$/);
 });
 
@@ -122,6 +123,6 @@ test('user resets a forgotten password with the emailed code and is signed in', 
 	await page.getByLabel('Confirm new password', { exact: true }).fill(newPassword);
 	await page.getByRole('button', { name: 'Save password' }).click();
 	await expect(page).toHaveURL(`${frontendURL}/`);
-	await page.goto('/user/profile');
+	await openSettings(page);
 	await expect(page.getByLabel('Email', { exact: true })).toHaveValue(user.email);
 });

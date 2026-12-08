@@ -55,8 +55,8 @@
 				<CircleX class="size-12 text-destructive" />
 				<h1 class="text-xl font-semibold">{m['verify.failed']({})}</h1>
 				<p class="text-muted-foreground">{error}</p>
-				<Button variant="outline" href={authStore.isAuthenticated ? '/user/profile' : '/'}>
-					{authStore.isAuthenticated ? m['verify.go_profile']({}) : m['verify.go_home']({})}
+				<Button variant="outline" href={authStore.isAuthenticated ? '/user/files' : '/'}>
+					{authStore.isAuthenticated ? m['verify.go_files']({}) : m['verify.go_home']({})}
 				</Button>
 			{/if}
 		</CardContent>
