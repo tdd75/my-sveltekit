@@ -154,19 +154,34 @@ export const fileService = {
 	/** Stops a queued or running export; its progress then reports the cancellation. */
 	async cancelExport(taskId: string): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/file/export/${taskId}/`);
-		if (!response.ok) await json(response);
+		// 404 means the export already finished; the caller refreshes its status.
+		if (!response.ok && response.status !== 404) await json(response);
 	},
 
-	/** Streams progress of a background task; returns a function that stops listening. */
+	/** Streams progress of a background task, reconnecting until it ends; returns a stop function. */
 	watchTask(taskId: string, onProgress: (progress: TaskProgress) => void): () => void {
-		const socket = new WebSocket(wsUrl(`/ws/v1/task/${taskId}/`));
-		socket.onmessage = (event) => {
-			const message = JSON.parse(event.data);
-			if (message.event_type !== 'task_progress') return;
-			onProgress(message.data);
-			if (message.data.status !== 'running') socket.close();
+		let socket: WebSocket;
+		let stopped = false;
+		let retry: ReturnType<typeof setTimeout>;
+		const connect = () => {
+			socket = new WebSocket(wsUrl(`/ws/v1/task/${taskId}/`));
+			socket.onmessage = (event) => {
+				const message = JSON.parse(event.data);
+				if (message.event_type !== 'task_progress') return;
+				onProgress(message.data);
+				if (message.data.status !== 'running') stopped = true;
+				if (stopped) socket.close();
+			};
+			socket.onclose = () => {
+				if (!stopped) retry = setTimeout(connect, 2000);
+			};
 		};
-		return () => socket.close();
+		connect();
+		return () => {
+			stopped = true;
+			clearTimeout(retry);
+			socket.close();
+		};
 	}
 };
 

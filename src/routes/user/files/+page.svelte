@@ -323,10 +323,14 @@
 			...exports,
 			{ task_id: taskId, percent: 0, status: 'running', message: '', result: null }
 		];
-		const stop = fileService.watchTask(taskId, (progress) => {
+		subscribeExport(taskId);
+	}
+
+	function subscribeExport(taskId: string) {
+		watchers[taskId]?.();
+		watchers[taskId] = fileService.watchTask(taskId, (progress) => {
 			exports = exports.map((item) => (item.task_id === taskId ? progress : item));
 		});
-		watchers[taskId] = stop;
 	}
 
 	/** Exports started in this browser within the hour the server keeps their status. */
@@ -349,6 +353,7 @@
 	async function cancelExport(taskId: string) {
 		try {
 			await fileService.cancelExport(taskId);
+			subscribeExport(taskId);
 		} catch (err) {
 			error = message(err);
 		}
