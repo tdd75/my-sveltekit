@@ -199,6 +199,7 @@
 	"nav.menu": "Menu",
 	"nav.open_menu": "Mở menu",
 	"nav.close_menu": "Đóng menu",
+	"nav.scroll_to_top": "Lên đầu trang",
 	"admin.nav": "Quản trị",
 	"admin.users_title": "Người dùng",
 	"admin.users_description": "Quản lý {count} tài khoản",

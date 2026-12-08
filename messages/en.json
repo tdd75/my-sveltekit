@@ -199,6 +199,7 @@
 	"nav.menu": "Menu",
 	"nav.open_menu": "Open menu",
 	"nav.close_menu": "Close menu",
+	"nav.scroll_to_top": "Back to top",
 	"admin.nav": "Admin",
 	"admin.users_title": "Users",
 	"admin.users_description": "Manage {count} accounts",

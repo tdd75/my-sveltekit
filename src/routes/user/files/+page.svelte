@@ -1,5 +1,6 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/app/page-title.svelte';
+	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -1713,6 +1714,8 @@
 		{/if}
 	</Dialog.Portal>
 </Dialog.Root>
+
+<ScrollToTop raised={selecting} />
 
 <SelectionBar
 	count={selected.size}
