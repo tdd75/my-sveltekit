@@ -194,6 +194,8 @@
 	"files.deleted": "Đã xoá",
 	"files.uploading": "Đang tải lên… {done}/{count}",
 	"files.uploaded": "Đã tải lên xong",
+	"files.collapse": "Thu gọn",
+	"files.expand": "Mở rộng",
 	"files.exporting": "Đang nén… {done}/{count}",
 	"files.exported": "Đã nén xong",
 	"files.cancel_export": "Huỷ nén",

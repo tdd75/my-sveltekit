@@ -194,6 +194,8 @@
 	"files.deleted": "Deleted",
 	"files.uploading": "Uploading… {done}/{count}",
 	"files.uploaded": "Uploads complete",
+	"files.collapse": "Collapse",
+	"files.expand": "Expand",
 	"files.exporting": "Zipping… {done}/{count}",
 	"files.exported": "Zips ready",
 	"files.cancel_export": "Cancel export",
