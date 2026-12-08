@@ -164,10 +164,10 @@ export const fileService = {
 		return list.items;
 	},
 
-	/** Stops a queued or running export; its progress then reports the cancellation. */
-	async cancelExport(taskId: string): Promise<void> {
+	/** Cancels a queued or running export, or deletes a finished export's zip. */
+	async deleteExport(taskId: string): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/file/export/${taskId}/`);
-		// 404 means the export already finished; the caller refreshes its status.
+		// 404 means nothing is left to cancel or delete.
 		if (!response.ok && response.status !== 404) await json(response);
 	},
 

@@ -374,7 +374,7 @@
 
 	async function cancelExport(taskId: string) {
 		try {
-			await fileService.cancelExport(taskId);
+			await fileService.deleteExport(taskId);
 			subscribeExport(taskId);
 		} catch (err) {
 			error = message(err);
@@ -382,6 +382,10 @@
 	}
 
 	function closeExport(taskId: string) {
+		// A closed zip is no longer needed, so it is deleted instead of waiting for the cleanup.
+		if (exports.find((item) => item.task_id === taskId)?.status === 'completed') {
+			fileService.deleteExport(taskId).catch(() => {});
+		}
 		watchers[taskId]?.();
 		delete watchers[taskId];
 		exports = exports.filter((item) => item.task_id !== taskId);

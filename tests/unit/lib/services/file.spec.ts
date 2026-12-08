@@ -49,6 +49,15 @@ describe('fileService', { concurrent: false }, () => {
 		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/task/?ids=a%2Cb');
 	});
 
+	it('deletes an export and ignores one that is already gone', async () => {
+		const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 404 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		await fileService.deleteExport('abc');
+		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/file/export/abc/');
+		expect(fetchMock.mock.calls[0][1]?.method).toBe('DELETE');
+	});
+
 	it('lists files in the chosen order', async () => {
 		const fetchMock = vi
 			.fn<typeof fetch>()
