@@ -176,6 +176,8 @@
 	"files.name": "Tên",
 	"files.create": "Tạo",
 	"files.cancel": "Huỷ",
+	"files.cancel_upload": "Huỷ tải lên",
+	"files.cancel_all_uploads": "Huỷ tất cả",
 	"files.save": "Lưu",
 	"files.more_actions": "Thao tác khác",
 	"files.folders": "Thư mục",

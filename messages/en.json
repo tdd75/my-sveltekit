@@ -176,6 +176,8 @@
 	"files.name": "Name",
 	"files.create": "Create",
 	"files.cancel": "Cancel",
+	"files.cancel_upload": "Cancel upload",
+	"files.cancel_all_uploads": "Cancel all",
 	"files.save": "Save",
 	"files.more_actions": "More actions",
 	"files.folders": "Folders",

@@ -20,9 +20,11 @@ export const uploadService = {
 	async uploadFile(
 		file: File,
 		kind: UploadKind,
-		onProgress?: (percent: number) => void
+		onProgress?: (percent: number) => void,
+		signal?: AbortSignal
 	): Promise<number> {
 		const response = await apiClient.post('/api/v1/upload/presign/', {
+			signal,
 			body: JSON.stringify({
 				kind,
 				content_type: file.type || 'application/octet-stream',
@@ -38,15 +40,17 @@ export const uploadService = {
 
 		const presigned: PresignedUpload = await response.json();
 		const ok = onProgress
-			? await sendWithProgress(presigned, file, onProgress)
+			? await sendWithProgress(presigned, file, onProgress, signal)
 			: (
 					await fetch(presigned.upload_url, {
 						method: presigned.method,
 						headers: presigned.headers,
-						body: file
+						body: file,
+						signal
 					})
 				).ok;
 
+		signal?.throwIfAborted();
 		if (!ok) {
 			throw new Error(m['upload.error_failed']({}));
 		}
@@ -59,10 +63,12 @@ export const uploadService = {
 function sendWithProgress(
 	presigned: PresignedUpload,
 	file: File,
-	onProgress: (percent: number) => void
+	onProgress: (percent: number) => void,
+	signal?: AbortSignal
 ): Promise<boolean> {
 	return new Promise((resolve) => {
 		const xhr = new XMLHttpRequest();
+		signal?.addEventListener('abort', () => xhr.abort(), { once: true });
 		xhr.open(presigned.method, presigned.upload_url);
 		for (const [name, value] of Object.entries(presigned.headers)) {
 			xhr.setRequestHeader(name, value);
@@ -72,6 +78,7 @@ function sendWithProgress(
 		};
 		xhr.onload = () => resolve(xhr.status >= 200 && xhr.status < 300);
 		xhr.onerror = () => resolve(false);
+		xhr.onabort = () => resolve(false);
 		xhr.send(file);
 	});
 }

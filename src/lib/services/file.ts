@@ -82,11 +82,13 @@ export const fileService = {
 		file: File,
 		onProgress?: (percent: number) => void,
 		folderId: number | null = null,
-		onConflict: ConflictPolicy = 'keep_both'
+		onConflict: ConflictPolicy = 'keep_both',
+		signal?: AbortSignal
 	): Promise<StoredFile> {
-		const uploadId = await uploadService.uploadFile(file, 'file', onProgress);
+		const uploadId = await uploadService.uploadFile(file, 'file', onProgress, signal);
 		return json(
 			await apiClient.post('/api/v1/file/', {
+				signal,
 				body: JSON.stringify({ upload_id: uploadId, folder_id: folderId, on_conflict: onConflict })
 			})
 		);
@@ -147,6 +149,12 @@ export const fileService = {
 			})
 		);
 		return task_id;
+	},
+
+	/** Stops a queued or running export; its progress then reports the cancellation. */
+	async cancelExport(taskId: string): Promise<void> {
+		const response = await apiClient.delete(`/api/v1/file/export/${taskId}/`);
+		if (!response.ok) await json(response);
 	},
 
 	/** Streams progress of a background task; returns a function that stops listening. */

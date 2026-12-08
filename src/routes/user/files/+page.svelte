@@ -122,6 +122,7 @@
 	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 	let previewText = $state<string | null>(null);
 	const watchers: Record<string, () => void> = {};
+	const uploadControllers: Record<string, AbortController> = {};
 	const EXPORT_KEY = 'files.exports';
 	type SavedExport = { id: string; at: number };
 	let fileInput: HTMLInputElement;
@@ -343,6 +344,14 @@
 		const saved = savedExports();
 		remember(EXPORT_KEY, JSON.stringify(saved));
 		for (const item of saved) watchExport(item.id);
+	}
+
+	async function cancelExport(taskId: string) {
+		try {
+			await fileService.cancelExport(taskId);
+		} catch (err) {
+			error = message(err);
+		}
 	}
 
 	function closeExport(taskId: string) {
@@ -811,17 +820,34 @@
 		const update = (patch: Partial<PendingUpload>) =>
 			(pending = pending.map((item) => (item.key === key ? { ...item, ...patch } : item)));
 		update({ percent: 0, error: undefined });
+		const controller = new AbortController();
+		uploadControllers[key] = controller;
 		try {
 			const stored = await fileService.upload(
 				file,
 				(percent) => update({ percent }),
 				target,
-				policy
+				policy,
+				controller.signal
 			);
 			update({ percent: 100, done: true, name: stored.name });
 			refresh();
 		} catch (err) {
-			update({ error: message(err) });
+			if (!controller.signal.aborted) update({ error: message(err) });
+		} finally {
+			delete uploadControllers[key];
+		}
+	}
+
+	/** Stops an upload and drops it from the list; storage keeps nothing from it. */
+	function cancelUpload(key: string) {
+		uploadControllers[key]?.abort();
+		pending = pending.filter((item) => item.key !== key);
+	}
+
+	function cancelUploads() {
+		for (const item of pending.filter((entry) => !entry.done && !entry.error)) {
+			cancelUpload(item.key);
 		}
 	}
 
@@ -1254,7 +1280,11 @@
 							{m['files.download_zip']({})}
 						</Button>
 					{/if}
-					{#if progress.status !== 'running'}
+					{#if progress.status === 'running'}
+						<Button size="sm" variant="ghost" onclick={() => cancelExport(progress.task_id)}>
+							{m['files.cancel']({})}
+						</Button>
+					{:else}
 						<Button size="sm" variant="ghost" onclick={() => closeExport(progress.task_id)}>
 							{m['files.close']({})}
 						</Button>
@@ -1632,6 +1662,13 @@
 					>
 						<X class="size-4" />
 					</button>
+				{:else}
+					<button
+						class="rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+						onclick={cancelUploads}
+					>
+						{m['files.cancel_all_uploads']({})}
+					</button>
 				{/if}
 			</div>
 		</div>
@@ -1661,6 +1698,14 @@
 						<span class="w-9 shrink-0 text-right text-xs text-muted-foreground">
 							{item.percent}%
 						</span>
+						<button
+							class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+							aria-label={m['files.cancel_upload']({})}
+							title={m['files.cancel_upload']({})}
+							onclick={() => cancelUpload(item.key)}
+						>
+							<X class="size-4" />
+						</button>
 					{/if}
 				</li>
 			{/each}
@@ -1751,7 +1796,9 @@
 	</Dialog.Portal>
 </Dialog.Root>
 
-<ScrollToTop raised={selecting} />
+{#if pending.length === 0}
+	<ScrollToTop raised={selecting} />
+{/if}
 
 <SelectionBar
 	count={selected.size}
