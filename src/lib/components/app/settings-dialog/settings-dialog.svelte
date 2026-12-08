@@ -22,7 +22,7 @@
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
 		<Dialog.Content
 			onOpenAutoFocus={(event) => event.preventDefault()}
-			class="fixed top-1/2 left-1/2 z-50 flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-background shadow-xl outline-none sm:h-[min(48rem,calc(100dvh-4rem))] sm:flex-row"
+			class="fixed top-1/2 left-1/2 z-50 flex h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border bg-background shadow-xl outline-none sm:h-[calc(100dvh-4rem)] sm:w-[calc(100vw-4rem)] sm:flex-row"
 		>
 			<nav
 				class="flex shrink-0 items-center gap-1 overflow-x-auto border-b px-3 py-2 sm:w-56 sm:flex-col sm:items-stretch sm:border-r sm:border-b-0 sm:bg-muted/30 sm:p-3"
