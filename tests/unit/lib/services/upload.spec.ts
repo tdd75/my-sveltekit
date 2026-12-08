@@ -68,4 +68,30 @@ describe('uploadService', { concurrent: false }, () => {
 			'This file type is not allowed'
 		);
 	});
+
+	it('drops the pending upload when sending the file fails', async () => {
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockResolvedValueOnce(
+				jsonResponse({
+					upload_id: 7,
+					method: 'PUT',
+					upload_url: 'https://bucket.example.com/file/1/a.bin',
+					headers: {},
+					expires_in: 600
+				})
+			)
+			.mockResolvedValueOnce(new Response(null, { status: 500 }))
+			.mockResolvedValue(new Response(null, { status: 204 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const file = new File(['data'], 'a.bin');
+
+		await expect(uploadService.uploadFile(file, 'file')).rejects.toThrow();
+
+		await vi.waitFor(() =>
+			expect(fetchMock.mock.calls.some(([url]) => url === `${API_BASE_URL}/api/v1/upload/7/`)).toBe(
+				true
+			)
+		);
+	});
 });

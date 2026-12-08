@@ -39,23 +39,33 @@ export const uploadService = {
 		}
 
 		const presigned: PresignedUpload = await response.json();
-		const ok = onProgress
-			? await sendWithProgress(presigned, file, onProgress, signal)
-			: (
-					await fetch(presigned.upload_url, {
-						method: presigned.method,
-						headers: presigned.headers,
-						body: file,
-						signal
-					})
-				).ok;
+		try {
+			const ok = onProgress
+				? await sendWithProgress(presigned, file, onProgress, signal)
+				: (
+						await fetch(presigned.upload_url, {
+							method: presigned.method,
+							headers: presigned.headers,
+							body: file,
+							signal
+						})
+					).ok;
 
-		signal?.throwIfAborted();
-		if (!ok) {
-			throw new Error(m['upload.error_failed']({}));
+			signal?.throwIfAborted();
+			if (!ok) {
+				throw new Error(m['upload.error_failed']({}));
+			}
+		} catch (err) {
+			uploadService.cancel(presigned.upload_id);
+			throw err;
 		}
 
 		return presigned.upload_id;
+	},
+
+	/** Drops an unfinished upload so its size stops counting toward the quota. */
+	cancel(uploadId: number) {
+		apiClient.delete(`/api/v1/upload/${uploadId}/`).catch(() => {});
 	}
 };
 

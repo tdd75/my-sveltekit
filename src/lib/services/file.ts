@@ -87,12 +87,21 @@ export const fileService = {
 		signal?: AbortSignal
 	): Promise<StoredFile> {
 		const uploadId = await uploadService.uploadFile(file, 'file', onProgress, signal);
-		return json(
-			await apiClient.post('/api/v1/file/', {
-				signal,
-				body: JSON.stringify({ upload_id: uploadId, folder_id: folderId, on_conflict: onConflict })
-			})
-		);
+		try {
+			return await json<StoredFile>(
+				await apiClient.post('/api/v1/file/', {
+					signal,
+					body: JSON.stringify({
+						upload_id: uploadId,
+						folder_id: folderId,
+						on_conflict: onConflict
+					})
+				})
+			);
+		} catch (err) {
+			uploadService.cancel(uploadId);
+			throw err;
+		}
 	},
 
 	/** Which of `names` already exist in the folder. */
