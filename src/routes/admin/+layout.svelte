@@ -11,6 +11,7 @@
 		PanelLeftClose,
 		PanelLeftOpen,
 		ShieldCheck,
+		SlidersHorizontal,
 		Users,
 		X
 	} from '@lucide/svelte';
@@ -24,7 +25,8 @@
 		{ href: '/admin', label: m['admin.overview']({}), icon: LayoutDashboard },
 		{ href: '/admin/users', label: m['admin.users_title']({}), icon: Users },
 		{ href: '/admin/roles', label: m['admin.roles_title']({}), icon: ShieldCheck },
-		{ href: '/admin/storage', label: m['admin.storage_title']({}), icon: HardDrive }
+		{ href: '/admin/storage', label: m['admin.storage_title']({}), icon: HardDrive },
+		{ href: '/admin/config', label: m['admin.config_title']({}), icon: SlidersHorizontal }
 	];
 
 	let menuOpen = $state(false);
