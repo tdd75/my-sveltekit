@@ -122,6 +122,7 @@
 	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 	let previewText = $state<string | null>(null);
 	let stopWatching: (() => void) | undefined;
+	const EXPORT_KEY = 'files.export';
 	let fileInput: HTMLInputElement;
 	let folderInput: HTMLInputElement;
 
@@ -313,6 +314,32 @@
 		clearTimeout(searchTimer);
 		query = '';
 		load();
+	}
+
+	function watchExport(taskId: string) {
+		stopWatching?.();
+		zipProgress = { task_id: taskId, percent: 0, status: 'running', message: '', result: null };
+		stopWatching = fileService.watchTask(taskId, (progress) => (zipProgress = progress));
+	}
+
+	/** Picks up an export started before a reload; the server keeps its status for an hour. */
+	function resumeExport() {
+		try {
+			const saved = JSON.parse(localStorage.getItem(EXPORT_KEY) ?? 'null');
+			if (saved?.id && Date.now() - saved.at < 60 * 60 * 1000) watchExport(saved.id);
+			else localStorage.removeItem(EXPORT_KEY);
+		} catch {
+			// storage unavailable
+		}
+	}
+
+	function closeExport() {
+		zipProgress = null;
+		try {
+			localStorage.removeItem(EXPORT_KEY);
+		} catch {
+			// storage unavailable
+		}
 	}
 
 	function remember(key: string, value: string) {
@@ -817,9 +844,8 @@
 		}
 		try {
 			const taskId = await fileService.exportZip(fileIds, folderIds);
-			stopWatching?.();
-			zipProgress = { task_id: taskId, percent: 0, status: 'running', message: '', result: null };
-			stopWatching = fileService.watchTask(taskId, (progress) => (zipProgress = progress));
+			remember(EXPORT_KEY, JSON.stringify({ id: taskId, at: Date.now() }));
+			watchExport(taskId);
 		} catch (err) {
 			error = message(err);
 		}
@@ -914,6 +940,7 @@
 		mounted = true;
 		load();
 		loadPath(folderId);
+		resumeExport();
 	});
 	onDestroy(() => {
 		stopWatching?.();
@@ -1219,7 +1246,7 @@
 						</Button>
 					{/if}
 					{#if zipProgress.status !== 'running'}
-						<Button size="sm" variant="ghost" onclick={() => (zipProgress = null)}>
+						<Button size="sm" variant="ghost" onclick={closeExport}>
 							{m['files.close']({})}
 						</Button>
 					{/if}
