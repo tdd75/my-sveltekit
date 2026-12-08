@@ -26,13 +26,15 @@ describe('fileService', { concurrent: false }, () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('starts a zip of the selected files and returns the task id', async () => {
+	it('starts a zip of the selected files and returns the task id and name', async () => {
 		const fetchMock = vi
 			.fn<typeof fetch>()
-			.mockResolvedValue(new Response(JSON.stringify({ task_id: 'abc' }), { status: 202 }));
+			.mockResolvedValue(
+				new Response(JSON.stringify({ task_id: 'abc', name: 'Music.zip' }), { status: 202 })
+			);
 		vi.stubGlobal('fetch', fetchMock);
 
-		expect(await fileService.exportZip([1, 2])).toBe('abc');
+		expect(await fileService.exportZip([1, 2])).toEqual({ task_id: 'abc', name: 'Music.zip' });
 		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ ids: [1, 2], folder_ids: [] }));
 	});
 
