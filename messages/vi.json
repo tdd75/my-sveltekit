@@ -191,6 +191,7 @@
 	"files.delete_many_title": "Xoá {count} mục?",
 	"files.delete_description": "Thao tác này không thể hoàn tác. Bạn có chắc muốn tiếp tục?",
 	"files.delete_folder_description": "Mọi thứ trong thư mục cũng sẽ bị xoá. Thao tác này không thể hoàn tác. Bạn có chắc muốn tiếp tục?",
+	"files.deleting": "Đang xoá…",
 	"files.deleted": "Đã xoá",
 	"files.uploading": "Đang tải lên… {done}/{count}",
 	"files.uploaded": "Đã tải lên xong",

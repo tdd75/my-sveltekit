@@ -136,6 +136,7 @@
 	let saving = $state(false);
 	let moving = $state(false);
 	let confirmingDelete = $state(false);
+	let deleting = $state(false);
 	// Items the open menu or dialog acts on: the selection, or one item from its menu.
 	let acting = $state<Entry[]>([]);
 
@@ -925,14 +926,16 @@
 	}
 
 	async function removeActing() {
-		confirmingDelete = false;
 		error = '';
 		const targets = acting;
+		deleting = true;
 		const results = await Promise.allSettled(
 			targets.map((entry) =>
 				entry.kind === 'folder' ? folderService.remove(entry.id) : fileService.remove(entry.id)
 			)
 		);
+		deleting = false;
+		confirmingDelete = false;
 		const removed = new Set(
 			targets.filter((_, index) => results[index].status === 'fulfilled').map((e) => e.key)
 		);
@@ -1531,7 +1534,12 @@
 	</Dialog.Portal>
 </Dialog.Root>
 
-<Dialog.Root open={confirmingDelete} onOpenChange={(open) => (confirmingDelete = open)}>
+<Dialog.Root
+	open={confirmingDelete}
+	onOpenChange={(open) => {
+		if (!deleting) confirmingDelete = open;
+	}}
+>
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
 		<Dialog.Content
@@ -1552,11 +1560,21 @@
 					: m['files.delete_description']({})}
 			</Dialog.Description>
 			<div class="mt-6 flex justify-end gap-2">
-				<Button variant="ghost" onclick={() => (confirmingDelete = false)}>
+				<Button variant="ghost" disabled={deleting} onclick={() => (confirmingDelete = false)}>
 					{m['files.cancel']({})}
 				</Button>
-				<Button variant="destructive" bind:ref={confirmDeleteButton} onclick={removeActing}>
-					{m['files.delete']({})}
+				<Button
+					variant="destructive"
+					bind:ref={confirmDeleteButton}
+					disabled={deleting}
+					onclick={removeActing}
+				>
+					{#if deleting}
+						<LoaderCircle class="size-4 animate-spin" />
+						{m['files.deleting']({})}
+					{:else}
+						{m['files.delete']({})}
+					{/if}
 				</Button>
 			</div>
 		</Dialog.Content>

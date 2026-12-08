@@ -191,6 +191,7 @@
 	"files.delete_many_title": "Delete {count} items?",
 	"files.delete_description": "This action can't be undone. Are you sure you want to continue?",
 	"files.delete_folder_description": "Everything inside the folder will be deleted too. This action can't be undone. Are you sure you want to continue?",
+	"files.deleting": "Deleting…",
 	"files.deleted": "Deleted",
 	"files.uploading": "Uploading… {done}/{count}",
 	"files.uploaded": "Uploads complete",
