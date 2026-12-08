@@ -174,6 +174,7 @@
 	const running = $derived(pending.filter((item) => !item.done && !item.error).length);
 	const failed = $derived(pending.filter((item) => item.error).length);
 	const showFailed = $derived(onlyFailed && failed > 0);
+	const exportsRunning = $derived(exports.filter((item) => item.status === 'running').length);
 	const shownUploads = $derived(showFailed ? pending.filter((item) => item.error) : pending);
 
 	function message(err: unknown) {
@@ -364,6 +365,10 @@
 		delete watchers[taskId];
 		exports = exports.filter((item) => item.task_id !== taskId);
 		remember(EXPORT_KEY, JSON.stringify(savedExports().filter((item) => item.id !== taskId)));
+	}
+
+	function closeExports() {
+		for (const item of exports) closeExport(item.task_id);
 	}
 
 	function remember(key: string, value: string) {
@@ -1270,35 +1275,6 @@
 		</p>
 	{/if}
 
-	{#each exports as progress (progress.task_id)}
-		<Card class="mb-4">
-			<CardContent class="space-y-2">
-				<div class="flex justify-between gap-4 text-sm">
-					<span>{progress.message || m['files.export_waiting']({})}</span>
-					<span>{progress.percent}%</span>
-				</div>
-				{@render progressBar(progress.percent, progress.status === 'failed')}
-				<div class="flex gap-2">
-					{#if progress.result?.download_url}
-						<Button size="sm" href={progress.result.download_url}>
-							<Download class="size-4" />
-							{m['files.download_zip']({})}
-						</Button>
-					{/if}
-					{#if progress.status === 'running'}
-						<Button size="sm" variant="ghost" onclick={() => cancelExport(progress.task_id)}>
-							{m['files.cancel']({})}
-						</Button>
-					{:else}
-						<Button size="sm" variant="ghost" onclick={() => closeExport(progress.task_id)}>
-							{m['files.close']({})}
-						</Button>
-					{/if}
-				</div>
-			</CardContent>
-		</Card>
-	{/each}
-
 	{#if loading && entries.length === 0}
 		{@const placeholders = 8}
 		<div class="animate-pulse" aria-busy="true" aria-label={m['files.loading']({})}>
@@ -1622,99 +1598,171 @@
 	</div>
 {/if}
 
-{#if pending.length > 0}
+{#if pending.length > 0 || exports.length > 0}
 	<div
-		class="fixed right-5 bottom-4 z-[55] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-background shadow-xl sm:right-6 {selecting
+		class="fixed right-5 bottom-4 z-[55] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 sm:right-6 {selecting
 			? 'max-sm:bottom-24'
 			: ''}"
-		role="status"
 	>
-		<div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2.5">
-			<p class="text-sm font-medium">
-				{running > 0
-					? m['files.uploading']({ done: pending.length - running, count: pending.length })
-					: failed > 0
-						? m['files.upload_failed']({ count: failed })
-						: m['files.uploaded']({})}
-			</p>
-			<div class="flex items-center gap-1">
-				{#if failed > 0}
-					<button
-						class="rounded p-1 hover:bg-accent {showFailed
-							? 'bg-destructive/10 text-destructive'
-							: 'text-muted-foreground hover:text-foreground'}"
-						aria-label={m['files.show_failed']({})}
-						title={m['files.show_failed']({})}
-						aria-pressed={showFailed}
-						onclick={() => (onlyFailed = !onlyFailed)}
-					>
-						<ListFilter class="size-4" />
-					</button>
-					<button
-						class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-						aria-label={m['files.retry_failed']({})}
-						title={m['files.retry_failed']({})}
-						onclick={retryFailed}
-					>
-						<RotateCw class="size-4" />
-					</button>
-				{/if}
-				{#if running === 0}
-					<button
-						class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-						aria-label={m['files.close']({})}
-						onclick={closeUploads}
-					>
-						<X class="size-4" />
-					</button>
-				{:else}
-					<button
-						class="rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-						onclick={cancelUploads}
-					>
-						{m['files.cancel_all_uploads']({})}
-					</button>
-				{/if}
-			</div>
-		</div>
-		<ul class="max-h-60 divide-y overflow-y-auto">
-			{#each shownUploads as item (item.key)}
-				<li class="flex items-center gap-3 px-4 py-2 text-sm">
-					<span class="min-w-0 flex-1">
-						<span class="block truncate">{item.name}</span>
-						{#if item.error}
-							<span class="block truncate text-xs text-destructive">{item.error}</span>
-						{:else if !item.done}
-							<span class="mt-1 block">{@render progressBar(item.percent)}</span>
-						{/if}
-					</span>
-					{#if item.done}
-						<CheckCircle2 class="size-5 shrink-0 text-emerald-600" />
-					{:else if item.error}
+		{#if exports.length > 0}
+			<div class="overflow-hidden rounded-lg border bg-background shadow-xl" role="status">
+				<div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2.5">
+					<p class="text-sm font-medium">
+						{exportsRunning > 0
+							? m['files.exporting']({
+									done: exports.length - exportsRunning,
+									count: exports.length
+								})
+							: m['files.exported']({})}
+					</p>
+					{#if exportsRunning === 0}
 						<button
-							class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-							aria-label={m['files.retry_upload']({})}
-							title={m['files.retry_upload']({})}
-							onclick={() => retryUpload(item)}
-						>
-							<RotateCw class="size-4" />
-						</button>
-					{:else}
-						<span class="w-9 shrink-0 text-right text-xs text-muted-foreground">
-							{item.percent}%
-						</span>
-						<button
-							class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-							aria-label={m['files.cancel_upload']({})}
-							title={m['files.cancel_upload']({})}
-							onclick={() => cancelUpload(item.key)}
+							class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+							aria-label={m['files.close']({})}
+							onclick={closeExports}
 						>
 							<X class="size-4" />
 						</button>
 					{/if}
-				</li>
-			{/each}
-		</ul>
+				</div>
+				<ul class="max-h-60 divide-y overflow-y-auto">
+					{#each exports as progress (progress.task_id)}
+						<li class="flex items-center gap-3 px-4 py-2 text-sm">
+							<span class="min-w-0 flex-1">
+								<span
+									class="block truncate {progress.status === 'failed' ? 'text-destructive' : ''}"
+								>
+									{progress.message || m['files.export_waiting']({})}
+								</span>
+								{#if progress.status === 'running'}
+									<span class="mt-1 block">{@render progressBar(progress.percent)}</span>
+								{/if}
+							</span>
+							{#if progress.status === 'running'}
+								<span class="w-9 shrink-0 text-right text-xs text-muted-foreground">
+									{progress.percent}%
+								</span>
+							{/if}
+							{#if progress.result?.download_url}
+								<a
+									class="shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+									href={progress.result.download_url}
+									aria-label={m['files.download_zip']({})}
+									title={m['files.download_zip']({})}
+								>
+									<Download class="size-4" />
+								</a>
+							{/if}
+							<button
+								class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+								aria-label={progress.status === 'running'
+									? m['files.cancel_export']({})
+									: m['files.close']({})}
+								title={progress.status === 'running'
+									? m['files.cancel_export']({})
+									: m['files.close']({})}
+								onclick={() =>
+									progress.status === 'running'
+										? cancelExport(progress.task_id)
+										: closeExport(progress.task_id)}
+							>
+								<X class="size-4" />
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
+		{#if pending.length > 0}
+			<div class="overflow-hidden rounded-lg border bg-background shadow-xl" role="status">
+				<div class="flex items-center justify-between gap-2 border-b bg-muted/50 px-4 py-2.5">
+					<p class="text-sm font-medium">
+						{running > 0
+							? m['files.uploading']({ done: pending.length - running, count: pending.length })
+							: failed > 0
+								? m['files.upload_failed']({ count: failed })
+								: m['files.uploaded']({})}
+					</p>
+					<div class="flex items-center gap-1">
+						{#if failed > 0}
+							<button
+								class="rounded p-1 hover:bg-accent {showFailed
+									? 'bg-destructive/10 text-destructive'
+									: 'text-muted-foreground hover:text-foreground'}"
+								aria-label={m['files.show_failed']({})}
+								title={m['files.show_failed']({})}
+								aria-pressed={showFailed}
+								onclick={() => (onlyFailed = !onlyFailed)}
+							>
+								<ListFilter class="size-4" />
+							</button>
+							<button
+								class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+								aria-label={m['files.retry_failed']({})}
+								title={m['files.retry_failed']({})}
+								onclick={retryFailed}
+							>
+								<RotateCw class="size-4" />
+							</button>
+						{/if}
+						{#if running === 0}
+							<button
+								class="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+								aria-label={m['files.close']({})}
+								onclick={closeUploads}
+							>
+								<X class="size-4" />
+							</button>
+						{:else}
+							<button
+								class="rounded px-1.5 py-1 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+								onclick={cancelUploads}
+							>
+								{m['files.cancel_all_uploads']({})}
+							</button>
+						{/if}
+					</div>
+				</div>
+				<ul class="max-h-60 divide-y overflow-y-auto">
+					{#each shownUploads as item (item.key)}
+						<li class="flex items-center gap-3 px-4 py-2 text-sm">
+							<span class="min-w-0 flex-1">
+								<span class="block truncate">{item.name}</span>
+								{#if item.error}
+									<span class="block truncate text-xs text-destructive">{item.error}</span>
+								{:else if !item.done}
+									<span class="mt-1 block">{@render progressBar(item.percent)}</span>
+								{/if}
+							</span>
+							{#if item.done}
+								<CheckCircle2 class="size-5 shrink-0 text-emerald-600" />
+							{:else if item.error}
+								<button
+									class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+									aria-label={m['files.retry_upload']({})}
+									title={m['files.retry_upload']({})}
+									onclick={() => retryUpload(item)}
+								>
+									<RotateCw class="size-4" />
+								</button>
+							{:else}
+								<span class="w-9 shrink-0 text-right text-xs text-muted-foreground">
+									{item.percent}%
+								</span>
+								<button
+									class="-mr-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+									aria-label={m['files.cancel_upload']({})}
+									title={m['files.cancel_upload']({})}
+									onclick={() => cancelUpload(item.key)}
+								>
+									<X class="size-4" />
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			</div>
+		{/if}
 	</div>
 {/if}
 
@@ -1801,7 +1849,7 @@
 	</Dialog.Portal>
 </Dialog.Root>
 
-{#if pending.length === 0}
+{#if pending.length === 0 && exports.length === 0}
 	<ScrollToTop raised={selecting} />
 {/if}
 

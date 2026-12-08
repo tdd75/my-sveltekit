@@ -1,6 +1,7 @@
 import * as m from '#lib/paraglide/messages.js';
 
 import { apiClient } from './api-client';
+import { authService } from './auth';
 import { API_BASE_URL, wsUrl } from './api-url';
 import { uploadService } from './upload';
 
@@ -162,18 +163,26 @@ export const fileService = {
 	watchTask(taskId: string, onProgress: (progress: TaskProgress) => void): () => void {
 		let socket: WebSocket;
 		let stopped = false;
+		let failures = 0;
 		let retry: ReturnType<typeof setTimeout>;
 		const connect = () => {
+			let received = false;
 			socket = new WebSocket(wsUrl(`/ws/v1/task/${taskId}/`));
 			socket.onmessage = (event) => {
+				received = true;
+				failures = 0;
 				const message = JSON.parse(event.data);
 				if (message.event_type !== 'task_progress') return;
 				onProgress(message.data);
 				if (message.data.status !== 'running') stopped = true;
 				if (stopped) socket.close();
 			};
-			socket.onclose = () => {
-				if (!stopped) retry = setTimeout(connect, 2000);
+			socket.onclose = async () => {
+				if (stopped) return;
+				// Closing before any message usually means the access token expired.
+				if (!received) await authService.refreshAccessToken().catch(() => {});
+				const delay = Math.min(500 * 2 ** failures++, 10_000);
+				if (!stopped) retry = setTimeout(connect, delay);
 			};
 		};
 		connect();
