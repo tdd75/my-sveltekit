@@ -48,7 +48,7 @@ export interface TaskProgress {
 	percent: number;
 	status: 'running' | 'completed' | 'failed';
 	message: string;
-	result: { download_url?: string } | null;
+	result: { download_url?: string; name?: string } | null;
 }
 
 async function json<T>(response: Response): Promise<T> {
@@ -143,13 +143,16 @@ export const fileService = {
 	},
 
 	/** Starts a background zip of the given files and folders and returns its task id. */
-	async exportZip(ids: number[], folderIds: number[] = []): Promise<string> {
-		const { task_id } = await json<{ task_id: string }>(
+	/** Queues a zip; `name` is what the download saves as. */
+	async exportZip(
+		ids: number[],
+		folderIds: number[] = []
+	): Promise<{ task_id: string; name: string }> {
+		return json(
 			await apiClient.post('/api/v1/file/export/', {
 				body: JSON.stringify({ ids, folder_ids: folderIds })
 			})
 		);
-		return task_id;
 	},
 
 	/** Stops a queued or running export; its progress then reports the cancellation. */

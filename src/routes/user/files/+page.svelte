@@ -119,14 +119,14 @@
 	let notice = $state('');
 	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 	let error = $state('');
-	let exports = $state<TaskProgress[]>([]);
+	let exports = $state<(TaskProgress & { name: string })[]>([]);
 	let previewing = $state<StoredFile | null>(null);
 	let confirmDeleteButton = $state<HTMLButtonElement | null>(null);
 	let previewText = $state<string | null>(null);
 	const watchers: Record<string, () => void> = {};
 	const uploadControllers: Record<string, AbortController> = {};
 	const EXPORT_KEY = 'files.exports';
-	type SavedExport = { id: string; at: number };
+	type SavedExport = { id: string; at: number; name?: string };
 	let fileInput: HTMLInputElement;
 	let folderInput: HTMLInputElement;
 
@@ -321,10 +321,10 @@
 		load();
 	}
 
-	function watchExport(taskId: string) {
+	function watchExport(taskId: string, name: string) {
 		exports = [
 			...exports,
-			{ task_id: taskId, percent: 0, status: 'running', message: '', result: null }
+			{ task_id: taskId, name, percent: 0, status: 'running', message: '', result: null }
 		];
 		subscribeExport(taskId);
 	}
@@ -332,7 +332,9 @@
 	function subscribeExport(taskId: string) {
 		watchers[taskId]?.();
 		watchers[taskId] = fileService.watchTask(taskId, (progress) => {
-			exports = exports.map((item) => (item.task_id === taskId ? progress : item));
+			exports = exports.map((item) =>
+				item.task_id === taskId ? { ...progress, name: progress.result?.name ?? item.name } : item
+			);
 		});
 	}
 
@@ -350,7 +352,7 @@
 	function resumeExports() {
 		const saved = savedExports();
 		remember(EXPORT_KEY, JSON.stringify(saved));
-		for (const item of saved) watchExport(item.id);
+		for (const item of saved) watchExport(item.id, item.name ?? '');
 	}
 
 	async function cancelExport(taskId: string) {
@@ -890,9 +892,12 @@
 			if (entry.kind === 'file') return download(entry.file);
 		}
 		try {
-			const taskId = await fileService.exportZip(fileIds, folderIds);
-			remember(EXPORT_KEY, JSON.stringify([...savedExports(), { id: taskId, at: Date.now() }]));
-			watchExport(taskId);
+			const { task_id: taskId, name } = await fileService.exportZip(fileIds, folderIds);
+			remember(
+				EXPORT_KEY,
+				JSON.stringify([...savedExports(), { id: taskId, at: Date.now(), name }])
+			);
+			watchExport(taskId, name);
 		} catch (err) {
 			error = message(err);
 		}
@@ -1602,7 +1607,7 @@
 
 {#if pending.length > 0 || exports.length > 0}
 	<div
-		class="fixed right-5 bottom-4 z-[55] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 sm:right-6 {selecting
+		class="fixed right-5 bottom-4 z-[55] flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-2 sm:right-6 sm:w-72 {selecting
 			? 'max-sm:bottom-24'
 			: ''}"
 	>
@@ -1647,11 +1652,14 @@
 						{#each exports as progress (progress.task_id)}
 							<li class="flex items-center gap-3 px-4 py-2 text-sm">
 								<span class="min-w-0 flex-1">
-									<span
-										class="block truncate {progress.status === 'failed' ? 'text-destructive' : ''}"
-									>
-										{progress.message || m['files.export_waiting']({})}
+									<span class="block truncate" title={progress.name}>
+										{progress.name || m['files.export_waiting']({})}
 									</span>
+									{#if progress.status === 'failed'}
+										<span class="block truncate text-xs text-destructive">
+											{progress.message}
+										</span>
+									{/if}
 									{#if progress.status === 'running'}
 										<span class="mt-1 block">{@render progressBar(progress.percent)}</span>
 									{/if}
