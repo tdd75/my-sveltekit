@@ -349,10 +349,27 @@
 		}
 	}
 
-	function resumeExports() {
+	/** Restores saved exports with one request, then follows only those still running. */
+	async function resumeExports() {
 		const saved = savedExports();
 		remember(EXPORT_KEY, JSON.stringify(saved));
-		for (const item of saved) watchExport(item.id, item.name ?? '');
+		if (saved.length === 0) return;
+		exports = saved.map((item) => ({
+			task_id: item.id,
+			name: item.name ?? '',
+			percent: 0,
+			status: 'running',
+			message: '',
+			result: null
+		}));
+		const latest = await fileService.taskStatuses(saved.map((item) => item.id)).catch(() => []);
+		exports = exports.map((item) => {
+			const progress = latest.find((entry) => entry.task_id === item.task_id);
+			return progress ? { ...progress, name: progress.result?.name ?? item.name } : item;
+		});
+		for (const item of exports) {
+			if (item.status === 'running') subscribeExport(item.task_id);
+		}
 	}
 
 	async function cancelExport(taskId: string) {

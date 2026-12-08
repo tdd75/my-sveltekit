@@ -38,6 +38,17 @@ describe('fileService', { concurrent: false }, () => {
 		expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ ids: [1, 2], folder_ids: [] }));
 	});
 
+	it('restores several task statuses in one request', async () => {
+		const item = { task_id: 'a', percent: 100, status: 'completed', message: '', result: null };
+		const fetchMock = vi
+			.fn<typeof fetch>()
+			.mockResolvedValue(new Response(JSON.stringify({ items: [item] }), { status: 200 }));
+		vi.stubGlobal('fetch', fetchMock);
+
+		expect(await fileService.taskStatuses(['a', 'b'])).toEqual([item]);
+		expect(String(fetchMock.mock.calls[0][0])).toContain('/api/v1/task/?ids=a%2Cb');
+	});
+
 	it('lists files in the chosen order', async () => {
 		const fetchMock = vi
 			.fn<typeof fetch>()

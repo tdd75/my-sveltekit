@@ -155,6 +155,15 @@ export const fileService = {
 		);
 	},
 
+	/** Last known progress of the caller's tasks; ids the server no longer knows are left out. */
+	async taskStatuses(ids: string[]): Promise<TaskProgress[]> {
+		const params = new URLSearchParams({ ids: ids.join(',') });
+		const list = await json<{ items: TaskProgress[] }>(
+			await apiClient.get(`/api/v1/task/?${params}`)
+		);
+		return list.items;
+	},
+
 	/** Stops a queued or running export; its progress then reports the cancellation. */
 	async cancelExport(taskId: string): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/file/export/${taskId}/`);
