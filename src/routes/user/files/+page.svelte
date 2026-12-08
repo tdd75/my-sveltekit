@@ -814,9 +814,9 @@
 			const entry = items[0];
 			if (entry.kind === 'file') return download(entry.file);
 		}
-		stopWatching?.();
 		try {
 			const taskId = await fileService.exportZip(fileIds, folderIds);
+			stopWatching?.();
 			zipProgress = { task_id: taskId, percent: 0, status: 'running', message: '', result: null };
 			stopWatching = fileService.watchTask(taskId, (progress) => (zipProgress = progress));
 		} catch (err) {
