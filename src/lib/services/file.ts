@@ -66,7 +66,8 @@ export const fileService = {
 		orderBy: FileOrder | '' = '',
 		name = '',
 		folderId: number | null = null,
-		ext = ''
+		ext = '',
+		media: 'audio' | 'video' | '' = ''
 	): Promise<FileList> {
 		const params = new URLSearchParams({
 			page: String(page),
@@ -75,7 +76,9 @@ export const fileService = {
 		});
 		if (name.trim()) params.set('name', name.trim());
 		if (ext) params.set('ext', ext);
-		if (!name.trim() && !ext && folderId !== null) params.set('folder_id', String(folderId));
+		if (media) params.set('media', media);
+		if (!name.trim() && !ext && !media && folderId !== null)
+			params.set('folder_id', String(folderId));
 		return json(await apiClient.get(`/api/v1/file/?${params}`));
 	},
 
@@ -124,6 +127,10 @@ export const fileService = {
 			body: JSON.stringify({ file_ids: fileIds, folder_ids: folderIds, target_id: targetId })
 		});
 		if (!response.ok) await json(response);
+	},
+
+	async get(id: number): Promise<StoredFile> {
+		return json(await apiClient.get(`/api/v1/file/${id}/`));
 	},
 
 	async downloadUrl(id: number): Promise<string> {

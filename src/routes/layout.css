@@ -6,6 +6,7 @@
 
 :root {
 	--radius: 0.625rem;
+	--player-h: 0px;
 	--background: oklch(1 0 0);
 	--foreground: oklch(0.141 0.005 285.823);
 	--card: oklch(1 0 0);
@@ -167,4 +168,50 @@
 		color: inherit !important;
 		text-decoration: none !important;
 	}
+}
+
+/* Media sliders: a thin track without a thumb; padding keeps the touch area usable. */
+.media-range {
+	appearance: none;
+	cursor: pointer;
+	height: 17px;
+	padding-block: 7px;
+	border-radius: 9999px;
+	background: linear-gradient(
+		to right,
+		var(--color-primary) var(--progress),
+		var(--color-muted) var(--progress)
+	);
+	background-clip: content-box;
+}
+.media-range::-webkit-slider-thumb {
+	appearance: none;
+	width: 12px;
+	height: 12px;
+	opacity: 0;
+}
+.media-range::-moz-range-thumb {
+	width: 12px;
+	height: 12px;
+	border: none;
+	opacity: 0;
+}
+
+/* Music bar <-> docked player morph. */
+html.morphing::view-transition-group(*) {
+	animation-duration: 350ms;
+	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html.morphing::view-transition-old(music-player),
+html.morphing::view-transition-new(music-player) {
+	height: 100%;
+	object-fit: none;
+	overflow: clip;
+}
+html.morphing::view-transition-old(music-player) {
+	object-position: left bottom;
+	animation-duration: 150ms;
+}
+html.morphing::view-transition-new(music-player) {
+	object-position: right top;
 }

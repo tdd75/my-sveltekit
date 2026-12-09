@@ -8,6 +8,7 @@
 	import PasskeyPrompt from '#lib/components/app/passkey-prompt.svelte';
 	import { SettingsDialog } from '#lib/components/app/settings-dialog/index.js';
 	import { SiteFooter } from '#lib/components/app/legal/index.js';
+	import { MediaPlayer } from '#lib/components/app/media-player/index.js';
 	import SessionEndedBanner from '#lib/components/app/session-ended-banner.svelte';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import { USER_PROFILE_KEY } from '#lib/hooks/use-user-profile.svelte.js';
@@ -56,6 +57,9 @@
 
 		{#if !page.route.id?.startsWith('/admin')}
 			<SiteFooter />
+		{/if}
+		{#if authStore.isAuthenticated}
+			<MediaPlayer />
 		{/if}
 	</div>
 	<UpdateBanner />

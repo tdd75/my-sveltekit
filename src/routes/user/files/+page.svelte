@@ -1634,7 +1634,7 @@
 
 {#if preparing > 0 && !conflict}
 	<div
-		class="fixed left-1/2 z-[56] flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg {selecting
+		class="fixed left-1/2 z-[56] mb-(--player-h) flex -translate-x-1/2 items-center gap-2 rounded-full border bg-background px-4 py-2 text-sm shadow-lg {selecting
 			? 'bottom-24'
 			: 'bottom-6'}"
 		role="status"
@@ -1646,7 +1646,7 @@
 
 {#if pending.length > 0 || exports.length > 0}
 	<div
-		class="fixed right-5 bottom-4 z-[55] flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-2 sm:right-6 sm:w-72 {selecting
+		class="fixed right-5 bottom-4 z-[55] mb-(--player-h) flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-2 sm:right-6 sm:w-72 {selecting
 			? 'max-sm:bottom-24'
 			: ''}"
 	>
@@ -1970,7 +1970,7 @@
 
 {#if notice}
 	<div
-		class="fixed left-1/2 z-[60] max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg {selecting
+		class="fixed left-1/2 z-[60] mb-(--player-h) max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-lg {selecting
 			? 'bottom-24'
 			: 'bottom-6'}"
 		role="status"

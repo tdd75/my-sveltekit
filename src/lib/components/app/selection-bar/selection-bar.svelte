@@ -17,7 +17,7 @@
 
 {#if count > 0}
 	<div
-		class="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[45] mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-1 overflow-x-auto rounded-2xl border bg-popover p-1.5 text-popover-foreground shadow-2xl"
+		class="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[45] mx-auto mb-(--player-h) flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-1 overflow-x-auto rounded-2xl border bg-popover p-1.5 text-popover-foreground shadow-2xl"
 		role="toolbar"
 		aria-label={m['files.selected']({ count })}
 		transition:fly={{ y: 24, duration: 180 }}

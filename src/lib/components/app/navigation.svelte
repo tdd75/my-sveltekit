@@ -3,7 +3,19 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { afterNavigate } from '$app/navigation';
 	import { Dialog } from 'bits-ui';
-	import { Folder, House, Menu, ShieldCheck, X } from '@lucide/svelte';
+	import { fade, fly, scale } from 'svelte/transition';
+	import { player, titleOf } from '#lib/stores/player.svelte.js';
+	import { cubicOut } from 'svelte/easing';
+	import {
+		Clapperboard,
+		Folder,
+		House,
+		Menu,
+		Music,
+		ShieldCheck,
+		Volume2,
+		X
+	} from '@lucide/svelte';
 	import { isAdmin, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import LanguageSwitcher from '#lib/components/app/language-switcher.svelte';
@@ -21,7 +33,11 @@
 	const navLinks = $derived([
 		{ href: '/', label: m['nav.home']({}), icon: House },
 		...(authStore.isAuthenticated
-			? [{ href: '/user/files', label: m['nav.files']({}), icon: Folder }]
+			? [
+					{ href: '/user/files', label: m['nav.files']({}), icon: Folder },
+					{ href: '/user/music', label: m['media.music']({}), icon: Music },
+					{ href: '/user/videos', label: m['media.videos']({}), icon: Clapperboard }
+				]
 			: [])
 	]);
 	// Kept apart from the main links so admin tools stand on their own.
@@ -64,12 +80,13 @@
 						{/if}
 						<a
 							href={link.href}
-							class="flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
+							class="relative flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
 							class:bg-accent={isActive(link.href)}
 							class:text-accent-foreground={isActive(link.href)}
 						>
-							{#if link === adminLink}<ShieldCheck class="size-4" />{/if}
+							<link.icon class="size-4" />
 							{link.label}
+							{@render playingBadge(link.href)}
 						</a>
 					{/each}
 				</div>
@@ -90,55 +107,85 @@
 	</div>
 </nav>
 
-{#snippet drawerLink(link: { href: string; label: string; icon: typeof House })}
+{#snippet playingBadge(href: string)}
+	{#if href === '/user/music' && player.playing}
+		<span
+			class="absolute -top-0.5 -right-1 flex text-primary"
+			title={player.track ? titleOf(player.track) : undefined}
+			transition:scale={{ duration: 150, start: 0.5 }}
+		>
+			<Volume2 class="size-3.5 animate-pulse" />
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet railLink(link: { href: string; label: string; icon: typeof House }, index: number)}
 	{@const Icon = link.icon}
 	{@const active = isActive(link.href)}
 	<a
 		href={link.href}
 		aria-current={active ? 'page' : undefined}
+		aria-label={link.label}
+		title={link.label}
 		class={[
-			'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
+			'relative flex size-11 items-center justify-center rounded-xl transition-colors',
 			active
-				? 'bg-background text-foreground shadow-sm ring-1 ring-border/60'
-				: 'text-muted-foreground hover:bg-background/70 hover:text-foreground'
+				? 'bg-primary/10 text-primary'
+				: 'text-muted-foreground hover:bg-accent hover:text-foreground'
 		]}
 		onclick={() => (menuOpen = false)}
+		in:fly={{ x: -16, duration: 250, delay: 80 + index * 40, easing: cubicOut }}
 	>
-		<Icon class={['size-5 transition-colors', active && 'text-primary']} />
-		{link.label}
+		{#if active}
+			<span class="absolute top-2.5 -left-2.5 h-6 w-1 rounded-r-full bg-primary"></span>
+		{/if}
+		<Icon class="size-5" />
+		{@render playingBadge(link.href)}
 	</a>
 {/snippet}
 
 <Dialog.Root bind:open={menuOpen}>
 	<Dialog.Portal>
-		<Dialog.Overlay
-			class="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 md:hidden"
-		/>
-		<Dialog.Content
-			class="fixed inset-y-2 left-2 z-50 flex w-72 max-w-[80vw] flex-col rounded-2xl border bg-muted p-1 shadow-xl outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-left md:hidden"
-		>
-			<div class="flex h-14 items-center justify-between pr-2 pl-4">
-				<Dialog.Title class="flex items-center gap-2 font-semibold">
-					<img src="/svelte-logo.svg" alt="" class="size-7" />
-					{m['nav.menu']({})}
-				</Dialog.Title>
-				<Dialog.Close
-					class="flex size-9 items-center justify-center rounded-lg hover:bg-background/70"
-					aria-label={m['nav.close_menu']({})}
-				>
-					<X class="size-5" />
-				</Dialog.Close>
-			</div>
-			<nav class="flex flex-1 flex-col gap-1 p-2">
-				{#each navLinks as link (link.href)}
-					{@render drawerLink(link)}
-				{/each}
-			</nav>
-			{#if adminLink}
-				<nav class="flex flex-col gap-1 p-2">
-					{@render drawerLink(adminLink)}
-				</nav>
-			{/if}
+		<Dialog.Overlay forceMount>
+			{#snippet child({ props, open })}
+				{#if open}
+					<div
+						{...props}
+						class="fixed inset-0 z-50 bg-black/30 md:hidden"
+						transition:fade={{ duration: 200 }}
+					></div>
+				{/if}
+			{/snippet}
+		</Dialog.Overlay>
+		<Dialog.Content forceMount>
+			{#snippet child({ props, open })}
+				{#if open}
+					<div
+						{...props}
+						class="fixed inset-y-0 left-0 z-50 flex w-16 flex-col items-center border-r bg-background pb-[env(safe-area-inset-bottom)] shadow-xl outline-none md:hidden"
+						transition:fly={{ x: -64, duration: 250, easing: cubicOut }}
+					>
+						<Dialog.Title class="sr-only">{m['nav.menu']({})}</Dialog.Title>
+						<div class="flex h-16 shrink-0 items-center">
+							<Dialog.Close
+								class="flex size-9 items-center justify-center rounded-lg hover:bg-accent"
+								aria-label={m['nav.close_menu']({})}
+							>
+								<X class="size-5" />
+							</Dialog.Close>
+						</div>
+						<nav class="flex flex-col items-center gap-2 pt-2">
+							{#each navLinks as link, index (link.href)}
+								{@render railLink(link, index)}
+							{/each}
+							{#if adminLink}
+								<span class="my-1 h-px w-8 bg-border" aria-hidden="true"></span>
+								{@render railLink(adminLink, navLinks.length)}
+							{/if}
+						</nav>
+					</div>
+				{/if}
+			{/snippet}
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>

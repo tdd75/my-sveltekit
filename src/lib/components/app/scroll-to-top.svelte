@@ -27,7 +27,7 @@
 	<button
 		type="button"
 		class={cn(
-			'fixed right-4 z-40 flex size-11 cursor-pointer items-center justify-center rounded-full border bg-popover text-popover-foreground shadow-lg transition-[bottom,background-color] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:right-6',
+			'fixed right-4 z-40 mb-(--player-h) flex size-11 cursor-pointer items-center justify-center rounded-full border bg-popover text-popover-foreground shadow-lg transition-[bottom,background-color] hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:right-6',
 			raised
 				? 'bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4.5rem)]'
 				: 'bottom-[max(1rem,env(safe-area-inset-bottom))]'
