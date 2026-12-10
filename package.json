@@ -67,7 +67,9 @@
 	"dependencies": {
 		"@simplewebauthn/browser": "13.3.0",
 		"@tanstack/svelte-query": "^6.4.7",
-		"libphonenumber-js": "^1.13.17"
+		"epubjs": "^0.3.93",
+		"libphonenumber-js": "^1.13.17",
+		"pdfjs-dist": "^6.5.438"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",

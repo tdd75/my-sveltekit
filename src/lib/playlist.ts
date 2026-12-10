@@ -1,26 +1,16 @@
 export type Repeat = 'off' | 'all' | 'one';
 
-export interface PlayMode {
-	shuffle: boolean;
-	repeat: Repeat;
-}
-
 /** Track to play after `current`, or null when the queue ends; `ended` means the track finished on its own. */
 export function nextIndex(
 	current: number,
 	length: number,
-	mode: PlayMode,
-	ended = false,
-	random = Math.random
+	repeat: Repeat,
+	ended = false
 ): number | null {
 	if (length === 0) return null;
-	if (ended && mode.repeat === 'one') return current;
-	if (mode.shuffle && length > 1) {
-		const pick = Math.floor(random() * (length - 1));
-		return pick >= current ? pick + 1 : pick;
-	}
+	if (ended && repeat === 'one') return current;
 	if (current + 1 < length) return current + 1;
-	return mode.repeat === 'off' && ended ? null : 0;
+	return repeat === 'off' && ended ? null : 0;
 }
 
 export function previousIndex(current: number, length: number): number {

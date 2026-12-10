@@ -4,7 +4,9 @@
 	import { swipe, swipeDirection } from '#lib/swipe.js';
 	import { morph } from '#lib/view-transition.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Music, X } from '@lucide/svelte';
+	import { X } from '@lucide/svelte';
+	import LikeButton from './like-button.svelte';
+	import TrackArt from './track-art.svelte';
 	import NowPlaying from './now-playing.svelte';
 	import SeekBar from './seek-bar.svelte';
 	import Transport from './transport.svelte';
@@ -63,12 +65,7 @@
 {#snippet info(file: StoredFile)}
 	{@const current = file.id === track?.id}
 	<span class="flex min-w-0 items-center gap-3">
-		<span
-			class="flex size-11 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground"
-			style:view-transition-name={current ? 'music-art' : undefined}
-		>
-			<Music class="size-5" />
-		</span>
+		<TrackArt {file} class="size-11 rounded-md" name={current ? 'music-art' : undefined} />
 		<span class="min-w-0">
 			<span
 				class="block truncate text-sm font-medium"
@@ -121,6 +118,7 @@
 			</div>
 
 			<div class="hidden items-center justify-end gap-2 md:flex">
+				<LikeButton fileId={track.id} class="size-8" iconClass="size-4" />
 				<Volume class="flex w-32" />
 				<button
 					class="ml-2 flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"

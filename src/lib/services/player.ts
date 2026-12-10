@@ -17,9 +17,28 @@ export interface SavedPlayer extends Omit<PlayerSnapshot, 'queue'> {
 	updated_at: string | null;
 }
 
+/** Asks the server to queue the whole library, or the part matching `name`, shuffled there when asked. */
+export interface PlayRequest {
+	media: 'audio';
+	name?: string;
+	playlist_id?: number;
+	file_id?: number;
+	shuffle: boolean;
+	repeat: Repeat;
+	position?: number;
+}
+
 export const playerService = {
 	async get(): Promise<SavedPlayer> {
 		const response = await apiClient.get('/api/v1/player/');
+		if (!response.ok) throw new Error(`player ${response.status}`);
+		return response.json();
+	},
+
+	async play(request: PlayRequest): Promise<SavedPlayer> {
+		const response = await apiClient.post('/api/v1/player/play/', {
+			body: JSON.stringify(request)
+		});
 		if (!response.ok) throw new Error(`player ${response.status}`);
 		return response.json();
 	},

@@ -91,7 +91,7 @@
 		bind:this={element}
 		role="menu"
 		tabindex="-1"
-		class="fixed z-[70] max-h-[calc(100vh-1rem)] min-w-52 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg outline-none"
+		class="fixed z-[70] max-h-[calc(100dvh-1rem)] min-w-52 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-lg outline-none"
 		style="left: {position.x}px; top: {position.y}px"
 		onkeydown={onKeydown}
 		oncontextmenu={(event) => event.preventDefault()}

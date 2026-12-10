@@ -2,7 +2,7 @@ import * as m from '#lib/paraglide/messages.js';
 
 import { apiClient } from './api-client';
 
-export type UploadKind = 'avatar' | 'file';
+export type UploadKind = 'avatar' | 'cover' | 'file';
 
 export interface PresignedUpload {
 	upload_id: number;

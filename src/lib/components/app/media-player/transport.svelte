@@ -34,7 +34,7 @@
 		aria-label={m['media.shuffle']({})}
 		aria-pressed={player.shuffle}
 		title={m['media.shuffle']({})}
-		onclick={() => (player.shuffle = !player.shuffle)}
+		onclick={player.toggleShuffle}
 	>
 		<Shuffle class={large ? 'size-5' : 'size-4'} />
 	</button>

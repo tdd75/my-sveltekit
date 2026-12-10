@@ -1,39 +1,32 @@
 <script lang="ts">
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import { APP_NAME } from '#lib/index.js';
-	import { Button } from '#lib/components/ui/button/index.js';
-	import { authStore } from '#lib/stores/auth.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { openSettings } from '#lib/components/app/settings-dialog/index.js';
+	import { Clapperboard, FileText, Folder, Image, Music } from '@lucide/svelte';
 
-	const isAuthenticated = $derived(authStore.isAuthenticated);
+	const features = $derived([
+		{ href: '/user/files', label: m['nav.files']({}), icon: Folder },
+		{ href: '/user/documents', label: m['media.documents']({}), icon: FileText },
+		{ href: '/user/photos', label: m['media.photos']({}), icon: Image },
+		{ href: '/user/music', label: m['media.music']({}), icon: Music },
+		{ href: '/user/videos', label: m['media.videos']({}), icon: Clapperboard }
+	]);
 </script>
 
 <PageTitle />
 
-<div class="app-container py-16 *:max-w-2xl">
+<div class="app-container flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center py-12">
 	<h1 class="text-3xl font-semibold">{APP_NAME}</h1>
-	<p class="mt-3 text-muted-foreground">{m['home.description']({})}</p>
-
-	<ul class="mt-6 list-disc space-y-1 pl-5 text-sm">
-		<li>{m['home.point_files']({})}</li>
-		<li>{m['home.point_share']({})}</li>
-		<li>{m['home.point_sign_in']({})}</li>
-	</ul>
-
-	<div class="mt-8 flex gap-3">
-		{#if isAuthenticated}
-			<Button href="/user/files">{m['home.open_files']({})}</Button>
-			<Button variant="outline" onclick={() => openSettings('profile')}>
-				{m['home.open_profile']({})}
-			</Button>
-		{:else}
-			<Button href="/auth/register">{m['home.get_started']({})}</Button>
-			<Button variant="outline" href="/auth/login">{m['home.login']({})}</Button>
-		{/if}
+	<div class="mt-10 grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-5">
+		{#each features as feature (feature.href)}
+			{@const Icon = feature.icon}
+			<a
+				href={feature.href}
+				class="flex flex-col items-center gap-3 rounded-xl border bg-card p-6 text-sm font-medium transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+			>
+				<Icon class="size-8" stroke-width={1.5} />
+				{feature.label}
+			</a>
+		{/each}
 	</div>
-
-	<p class="mt-16 text-sm text-muted-foreground">
-		<a href="/privacy" class="hover:underline">{m['home.privacy']({})}</a>
-	</p>
 </div>

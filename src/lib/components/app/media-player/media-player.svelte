@@ -3,6 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { player } from '#lib/stores/player.svelte.js';
+	import { likes } from '#lib/stores/likes.svelte.js';
 	import MusicBar from './music-bar.svelte';
 	import VideoPlayer from './video-player.svelte';
 
@@ -22,7 +23,10 @@
 		if (from && player.video) player.videoMode = 'mini';
 	});
 
-	onMount(() => player.restore());
+	onMount(() => {
+		player.restore();
+		likes.load();
+	});
 
 	// Saves on any change to the track or play settings; position is saved below.
 	$effect(() => {
@@ -43,6 +47,7 @@
 
 	onDestroy(() => {
 		player.detach();
+		likes.clear();
 		player.closeVideo();
 	});
 </script>

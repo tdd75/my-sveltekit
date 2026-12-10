@@ -3,6 +3,8 @@ packages:
 
 allowBuilds:
   esbuild: true
+  core-js: false
+  es5-ext: false
 
 minimumReleaseAgeExclude:
   - '@inlang/paraglide-js@2.23.0'

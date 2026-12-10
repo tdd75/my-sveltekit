@@ -14,6 +14,10 @@
 		count: number;
 		/** Items come from several folders (search results), so any destination is a move. */
 		anywhere?: boolean;
+		/** Wording for picking a folder for something other than a move. */
+		title?: string;
+		description?: string;
+		confirmLabel?: string;
 		onMove: (target: { id: number | null; name: string }) => void;
 	}
 
@@ -23,6 +27,9 @@
 		movingFolderIds,
 		count,
 		anywhere = false,
+		title = m['files.move']({}),
+		description = m['files.selected']({ count }),
+		confirmLabel = m['files.move_here']({}),
 		onMove
 	}: Props = $props();
 
@@ -70,13 +77,13 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-background shadow-xl outline-none"
+			class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-background shadow-xl outline-none"
 		>
 			<div class="flex items-center justify-between gap-4 border-b p-4">
 				<div class="min-w-0">
-					<Dialog.Title class="text-lg font-semibold">{m['files.move']({})}</Dialog.Title>
+					<Dialog.Title class="text-lg font-semibold">{title}</Dialog.Title>
 					<Dialog.Description class="text-sm text-muted-foreground">
-						{m['files.selected']({ count })}
+						{description}
 					</Dialog.Description>
 				</div>
 				<Dialog.Close
@@ -135,7 +142,7 @@
 			<div class="flex justify-end gap-2 border-t p-4">
 				<Button variant="ghost" onclick={() => (open = false)}>{m['files.cancel']({})}</Button>
 				<Button disabled={loading || (!anywhere && browseId === from)} onclick={confirm}>
-					{m['files.move_here']({})}
+					{confirmLabel}
 				</Button>
 			</div>
 		</Dialog.Content>

@@ -4,7 +4,11 @@
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
 	import { swipe, swipeDirection } from '#lib/swipe.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { ChevronDown, ListMusic, Music } from '@lucide/svelte';
+	import { ChevronDown, ListPlus } from '@lucide/svelte';
+	import AddToPlaylistDialog from '../add-to-playlist-dialog.svelte';
+	import LikeButton from './like-button.svelte';
+	import TrackMenu from './track-menu.svelte';
+	import TrackArt from './track-art.svelte';
 	import SeekBar from './seek-bar.svelte';
 	import Transport from './transport.svelte';
 	import TrackSwiper from './track-swiper.svelte';
@@ -16,6 +20,7 @@
 
 	let offsetY = $state(0);
 	let dragging = $state(false);
+	let addingToPlaylist = $state(false);
 
 	$effect(() => {
 		if (open) offsetY = 0;
@@ -35,21 +40,10 @@
 </script>
 
 {#snippet artwork(file: StoredFile)}
-	<div class="space-y-8 px-6">
-		<div
-			class="mx-auto flex aspect-square w-full max-w-72 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-2xl"
-		>
-			<Music class="size-24" />
-		</div>
-		<div class="min-w-0 text-center">
-			<p class="truncate text-lg font-semibold">{titleOf(file)}</p>
-			<p
-				class="mt-1 truncate text-sm {player.playError && file.id === player.track?.id
-					? 'text-destructive'
-					: 'text-muted-foreground'}"
-			>
-				{player.playError && file.id === player.track?.id ? m['media.play_error']({}) : file.name}
-			</p>
+	<div class="px-8">
+		<!-- Shrinks on short phones so the controls below still fit. -->
+		<div class="mx-auto w-full max-w-[min(24rem,calc(100dvh-24rem))]">
+			<TrackArt {file} class="aspect-square w-full rounded-2xl shadow-2xl" iconClass="size-24" />
 		</div>
 	</div>
 {/snippet}
@@ -78,7 +72,7 @@
 
 					<span class="relative mx-auto mb-1 h-1 w-10 rounded-full bg-muted" aria-hidden="true"
 					></span>
-					<div class="relative flex items-center justify-between px-6">
+					<div class="relative flex items-center justify-between px-5">
 						<Dialog.Close
 							class="flex size-10 items-center justify-center rounded-full hover:bg-accent"
 							aria-label={m['media.minimize']({})}
@@ -88,23 +82,46 @@
 						<span class="text-xs font-medium tracking-wider text-muted-foreground uppercase">
 							{m['media.now_playing']({})}
 						</span>
-						<a
-							href="/user/music"
-							class="flex size-10 items-center justify-center rounded-full hover:bg-accent"
-							aria-label={m['media.music']({})}
-							title={m['media.music']({})}
-							onclick={() => (open = false)}
-						>
-							<ListMusic class="size-5" />
-						</a>
+						{#if track}
+							<TrackMenu
+								file={track}
+								class="size-10"
+								onDeleted={() => {
+									if (!player.track) open = false;
+								}}
+							/>
+						{:else}
+							<span class="size-10" aria-hidden="true"></span>
+						{/if}
 					</div>
 
 					{#if track}
-						<div class="relative flex min-h-0 flex-1 flex-col justify-center gap-8 px-6 py-6">
+						<div class="relative flex min-h-0 flex-1 flex-col justify-center gap-7 px-8 py-6">
 							<Dialog.Title class="sr-only">{titleOf(track)}</Dialog.Title>
-							<TrackSwiper slide={artwork} class="-mx-6" />
-							<div class="space-y-4">
-								<SeekBar class="flex" />
+							<TrackSwiper slide={artwork} class="-mx-8" />
+							<div class="mx-auto w-full max-w-96 space-y-4">
+								<div class="flex items-center gap-1">
+									<div class="min-w-0 flex-1 pr-2">
+										<p class="truncate text-xl font-semibold">{titleOf(track)}</p>
+										<p
+											class="mt-0.5 truncate text-sm {player.playError
+												? 'text-destructive'
+												: 'text-muted-foreground'}"
+										>
+											{player.playError ? m['media.play_error']({}) : track.name}
+										</p>
+									</div>
+									<button
+										class="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+										aria-label={m['media.add_to_playlist']({})}
+										title={m['media.add_to_playlist']({})}
+										onclick={() => (addingToPlaylist = true)}
+									>
+										<ListPlus class="size-6" />
+									</button>
+									<LikeButton fileId={track.id} class="size-11" iconClass="size-6" />
+								</div>
+								<SeekBar stacked />
 								<Transport large />
 							</div>
 						</div>
@@ -114,3 +131,7 @@
 		</Dialog.Content>
 	</Dialog.Portal>
 </Dialog.Root>
+
+{#if track}
+	<AddToPlaylistDialog bind:open={addingToPlaylist} fileIds={[track.id]} />
+{/if}

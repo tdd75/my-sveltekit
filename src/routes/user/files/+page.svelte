@@ -17,6 +17,8 @@
 		type MenuState
 	} from '#lib/components/app/context-menu/index.js';
 	import { MoveDialog } from '#lib/components/app/move-dialog/index.js';
+	import ConnectionsDialog from '#lib/components/app/connections-dialog.svelte';
+	import { driveTransfer } from '#lib/stores/drive-transfer.svelte.js';
 	import { openSettings } from '#lib/components/app/settings-dialog/index.js';
 	import { SelectionBar, SelectionBarAction } from '#lib/components/app/selection-bar/index.js';
 	import { DataTable, type Column } from '#lib/components/app/data-table/index.js';
@@ -33,6 +35,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import {
 		BookOpen,
+		Cable,
 		Check,
 		CheckCircle2,
 		ChevronDown,
@@ -1005,6 +1008,16 @@
 		});
 	});
 
+	let connectionsOpen = $state(false);
+
+	// Show files a Drive transfer copied in once it finishes.
+	let transferStatus = driveTransfer.progress?.status;
+	$effect(() => {
+		const status = driveTransfer.progress?.status;
+		if (transferStatus === 'running' && status === 'completed') untrack(() => load());
+		transferStatus = status;
+	});
+
 	onMount(() => {
 		try {
 			if (localStorage.getItem('files.view') === 'list') view = 'list';
@@ -1166,13 +1179,25 @@
 			class="hidden"
 			onchange={handleFolder}
 		/>
-		<Button
-			class="rounded-full px-5 shadow-sm"
-			onclick={(event: MouseEvent) => openMenuBelow(event.currentTarget as HTMLElement, newMenu())}
-		>
-			<Plus class="size-4" />
-			{m['files.new']({})}
-		</Button>
+		<div class="flex items-center gap-2">
+			<Button
+				variant="outline"
+				class="rounded-full px-4"
+				aria-label={m['settings.connections']({})}
+				onclick={() => (connectionsOpen = true)}
+			>
+				<Cable class="size-4" />
+				<span class="hidden sm:inline">{m['settings.connections']({})}</span>
+			</Button>
+			<Button
+				class="rounded-full px-5 shadow-sm"
+				onclick={(event: MouseEvent) =>
+					openMenuBelow(event.currentTarget as HTMLElement, newMenu())}
+			>
+				<Plus class="size-4" />
+				{m['files.new']({})}
+			</Button>
+		</div>
 	</div>
 
 	{#if locked}
@@ -1978,3 +2003,5 @@
 		{notice}
 	</div>
 {/if}
+
+<ConnectionsDialog bind:open={connectionsOpen} />

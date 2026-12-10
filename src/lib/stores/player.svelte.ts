@@ -4,6 +4,9 @@ import { fileService, type StoredFile } from '#lib/services/file.js';
 import { nextIndex, previousIndex, samePlayback, type Repeat } from '#lib/playlist.js';
 import { playerService, type PlayerSnapshot, type SavedPlayer } from '#lib/services/player.js';
 
+/** A library search, or a playlist. */
+export type PlaySource = { query: string } | { playlistId: number };
+
 export function titleOf(file: StoredFile) {
 	return file.name.replace(/\.[^.]+$/, '');
 }
@@ -25,8 +28,13 @@ class PlayerStore {
 	expanded = $state(false);
 	/** The bar only shows on the music page; elsewhere music keeps playing in the background. */
 	onMusicPage = $state(false);
-	/** Decides the next shuffled track ahead of time, so a swipe can show it before it plays. */
-	private seed = $state(Math.random());
+	/** The cover changed last, so lists showing that file can update it. */
+	changedCover = $state<StoredFile | null>(null);
+	/** What the queue was built from, so toggling shuffle rebuilds the same set. */
+	private source: PlaySource = { query: '' };
+	private playId = 0;
+	/** A queue being built on the server also saves it, so local saves wait for it. */
+	private building = false;
 	private wide = new MediaQuery('min-width: 768px');
 	/** Saving waits until the saved state has been loaded, so a blank start never overwrites it. */
 	private synced = false;
@@ -55,13 +63,7 @@ class PlayerStore {
 
 	/** Where a manual skip forward lands; null when there is nowhere else to go. */
 	get upNext() {
-		const index = nextIndex(
-			this.current,
-			this.queue.length,
-			{ shuffle: this.shuffle, repeat: 'all' },
-			false,
-			() => this.seed
-		);
+		const index = nextIndex(this.current, this.queue.length, 'all');
 		return index === null || index === this.current ? null : (this.queue[index] ?? null);
 	}
 
@@ -83,14 +85,72 @@ class PlayerStore {
 		return this.videos.findIndex((item) => item.id === id);
 	}
 
-	playTrack(list: StoredFile[], index: number) {
-		this.queue = list;
-		this.start(index);
+	/** Plays `file` now and lets the server queue the rest of its library search or playlist. */
+	playTrack(file: StoredFile, source: PlaySource) {
+		this.source = source;
+		this.queue = [file];
+		this.start(0);
+		this.loadQueue(file.id);
+	}
+
+	/** The server picks the first track, so shuffle starts anywhere in the library. */
+	async playAll(source: PlaySource) {
+		this.source = source;
+		if (await this.loadQueue()) this.start(this.current);
+	}
+
+	async setCover(file: StoredFile, picture: File | StoredFile) {
+		this.coverChanged(await fileService.setCover(file.id, picture));
+	}
+
+	/** Shows a track's new cover everywhere it appears. */
+	coverChanged(updated: StoredFile) {
+		this.queue = this.queue.map((item) =>
+			item.id === updated.id ? { ...item, thumbnail_url: updated.thumbnail_url } : item
+		);
+		this.changedCover = updated;
+		if (this.track?.id === updated.id) this.updateMediaSession(this.track);
+	}
+
+	toggleShuffle = () => {
+		this.shuffle = !this.shuffle;
+		const file = this.track;
+		if (file) this.loadQueue(file.id, this.audio?.currentTime ?? this.time);
+	};
+
+	/** Replaces the queue without touching the track already playing. */
+	private async loadQueue(fileId?: number, position = 0) {
+		const id = ++this.playId;
+		this.building = true;
+		const sent = { shuffle: this.shuffle, repeat: this.repeat };
+		const saved = await playerService
+			.play({
+				media: 'audio',
+				name: 'query' in this.source ? this.source.query || undefined : undefined,
+				playlist_id: 'playlistId' in this.source ? this.source.playlistId : undefined,
+				file_id: fileId,
+				...sent,
+				position
+			})
+			.catch(() => null);
+		if (id !== this.playId) return false;
+		this.building = false;
+		if (!saved) {
+			this.scheduleSave();
+			return false;
+		}
+		const index = saved.queue.findIndex((item) => item.id === fileId);
+		if (fileId !== undefined && index < 0) return false;
+		this.queue = saved.queue;
+		this.current = fileId === undefined ? saved.current : index;
+		// Saves are held while the queue builds, so a setting changed meanwhile still needs saving.
+		this.lastSaved = JSON.stringify({ ...this.snapshot(), ...sent });
+		this.scheduleSave(0);
+		return this.queue.length > 0;
 	}
 
 	start(index: number) {
 		this.current = index;
-		this.seed = Math.random();
 		this.time = 0;
 		this.duration = 0;
 		this.playError = false;
@@ -112,13 +172,15 @@ class PlayerStore {
 	};
 
 	next = (ended = false) => {
-		const index = nextIndex(
-			this.current,
-			this.queue.length,
-			{ shuffle: this.shuffle, repeat: this.repeat },
-			ended,
-			() => this.seed
-		);
+		const index = nextIndex(this.current, this.queue.length, this.repeat, ended);
+		// Each round through the library gets a fresh shuffle from the server.
+		if (index === 0 && this.shuffle && this.current > 0) {
+			this.loadQueue().then((ok) => {
+				if (ok) this.start(this.current);
+				else if (!this.building) this.start(0);
+			});
+			return;
+		}
 		if (index === null) {
 			this.playing = false;
 		} else if (index === this.current && this.audio) {
@@ -168,21 +230,27 @@ class PlayerStore {
 
 	/** Picks up playback moved on from another device, unless this one is playing. */
 	async refresh() {
-		if (!this.synced || this.playing) return;
+		if (!this.synced || this.playing || this.building) return;
+		// A change here that is not saved yet wins over what the server has.
+		if (JSON.stringify(this.snapshot()) !== this.lastSaved) {
+			this.save();
+			return;
+		}
 		const saved = await playerService.get().catch(() => null);
-		if (!saved || this.playing) return;
+		if (!saved || this.playing || this.building) return;
+		if (JSON.stringify(this.snapshot()) !== this.lastSaved) return;
 		const remote = { ...saved, queue: saved.queue.map((file) => file.id) };
 		if (!samePlayback(remote, this.snapshot())) this.apply(saved);
 	}
 
 	scheduleSave(delay = 1000) {
-		if (!this.synced) return;
+		if (!this.synced || this.building) return;
 		clearTimeout(this.saveTimer);
 		this.saveTimer = setTimeout(() => this.save(), delay);
 	}
 
 	save(keepalive = false) {
-		if (!this.synced) return;
+		if (!this.synced || this.building) return;
 		clearTimeout(this.saveTimer);
 		const snapshot = this.snapshot();
 		const key = JSON.stringify(snapshot);
@@ -220,6 +288,39 @@ class PlayerStore {
 			this.updateMediaSession(file);
 		}
 		this.lastSaved = JSON.stringify(this.snapshot());
+	}
+
+	/** Takes a deleted file out of playback, moving on to the next track if it was the current one. */
+	forget(id: number) {
+		if (this.video?.id === id) this.closeVideo();
+		this.videos = this.videos.filter((file) => file.id !== id);
+		const index = this.queue.findIndex((file) => file.id === id);
+		if (index < 0) return;
+		if (this.queue.length === 1) {
+			this.stopMusic();
+			return;
+		}
+		const wasCurrent = index === this.current;
+		this.queue = this.queue.filter((file) => file.id !== id);
+		if (index < this.current) this.current--;
+		else if (wasCurrent) {
+			const next = Math.min(index, this.queue.length - 1);
+			if (this.playing) this.start(next);
+			else this.cue(next);
+		}
+	}
+
+	/** Loads a track without playing it. */
+	private cue(index: number) {
+		const file = this.queue[index];
+		this.audio?.pause();
+		this.current = index;
+		this.time = 0;
+		this.duration = 0;
+		this.playError = false;
+		this.retried = false;
+		if (this.audio && file?.preview_url) this.audio.src = file.preview_url;
+		if (file) this.updateMediaSession(file);
 	}
 
 	stopMusic() {
@@ -300,7 +401,10 @@ class PlayerStore {
 
 	private updateMediaSession(file: StoredFile) {
 		if (!('mediaSession' in navigator)) return;
-		navigator.mediaSession.metadata = new MediaMetadata({ title: titleOf(file) });
+		navigator.mediaSession.metadata = new MediaMetadata({
+			title: titleOf(file),
+			artwork: file.thumbnail_url ? [{ src: file.thumbnail_url }] : []
+		});
 		navigator.mediaSession.setActionHandler('play', this.toggle);
 		navigator.mediaSession.setActionHandler('pause', this.toggle);
 		navigator.mediaSession.setActionHandler('nexttrack', () => this.next());

@@ -1,92 +1,161 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import PageTitle from '#lib/components/app/page-title.svelte';
+	import PhotoViewer from '#lib/components/app/photo-viewer.svelte';
 	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
 	import SidePlayer from '#lib/components/app/media-player/side-player.svelte';
-	import { onDestroy, untrack } from 'svelte';
+	import DeleteFileDialog from '#lib/components/app/delete-file-dialog.svelte';
+	import DocumentTabs from '#lib/components/app/document-tabs.svelte';
+	import MusicTabs from '#lib/components/app/music-tabs.svelte';
+	import TrackList from '#lib/components/app/track-list.svelte';
+	import FindCoversDialog from '#lib/components/app/find-covers-dialog.svelte';
+	import { coverFinder } from '#lib/stores/cover-finder.svelte.js';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { fileService, type StoredFile } from '#lib/services/file.js';
+	import { PagedFiles, whenVisible } from '#lib/paged-files.svelte.js';
+	import { fileService, type MediaKind, type StoredFile } from '#lib/services/file.js';
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
 	import { formatBytes } from '#lib/utils.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { Clapperboard, LoaderCircle, Music, Pause, Play, Search, X } from '@lucide/svelte';
+	import {
+		BookOpen,
+		Clapperboard,
+		FileText,
+		Image,
+		ImageDown,
+		LoaderCircle,
+		Music,
+		Play,
+		Search,
+		Trash2,
+		X
+	} from '@lucide/svelte';
 
 	const PAGE_SIZE = 50;
 
-	let { tab }: { tab: 'audio' | 'video' } = $props();
+	let { tab }: { tab: MediaKind } = $props();
 	const track = $derived(player.track);
 
-	let items = $state<StoredFile[]>([]);
-	let count = $state(0);
-	let loading = $state(true);
-	let loadingMore = $state(false);
-	let query = $state('');
-	let searchTimer: ReturnType<typeof setTimeout>;
-	let loadId = 0;
+	const list = new PagedFiles(
+		(page, query) =>
+			fileService.list(
+				page,
+				PAGE_SIZE,
+				tab === 'image' ? '-created_at' : 'name',
+				query,
+				null,
+				'',
+				tab
+			),
+		PAGE_SIZE
+	);
+	let viewing = $state<number | null>(null);
+	let findingCovers = $state(false);
+	let deleting = $state<StoredFile | null>(null);
 
-	async function load(reset = true) {
-		const id = ++loadId;
-		const nextPage = reset ? 1 : Math.floor(items.length / PAGE_SIZE) + 1;
-		if (reset) loading = true;
-		else loadingMore = true;
-		try {
-			const list = await fileService.list(nextPage, PAGE_SIZE, 'name', query, null, '', tab);
-			if (id !== loadId) return;
-			items = reset ? list.items : [...items, ...list.items];
-			count = list.count;
-		} catch {
-			if (id === loadId && reset) items = [];
-		} finally {
-			if (id === loadId) loading = loadingMore = false;
+	function dropDeleted(file: StoredFile) {
+		list.drop(file.id);
+		if (viewing !== null && viewing >= list.items.length) {
+			viewing = list.items.length ? list.items.length - 1 : null;
 		}
 	}
+
+	// Phones have no hover, so the delete button always shows there.
+	const deleteButton =
+		'absolute flex items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100';
+
+	const text = $derived(
+		{
+			audio: {
+				title: m['media.music']({}),
+				description: m['media.music_description']({}),
+				search: m['media.search_music']({}),
+				empty: m['media.empty_music']({}),
+				icon: Music,
+				count: (n: number) => (n === 1 ? m['media.track_one']({}) : m['media.tracks']({ count: n }))
+			},
+			video: {
+				title: m['media.videos']({}),
+				description: m['media.videos_description']({}),
+				search: m['media.search_videos']({}),
+				empty: m['media.empty_videos']({}),
+				icon: Clapperboard,
+				count: (n: number) =>
+					n === 1 ? m['media.video_one']({}) : m['media.video_count']({ count: n })
+			},
+			image: {
+				title: m['media.photos']({}),
+				description: m['media.photos_description']({}),
+				search: m['media.search_photos']({}),
+				empty: m['media.empty_photos']({}),
+				icon: Image,
+				count: (n: number) =>
+					n === 1 ? m['media.photo_one']({}) : m['media.photo_count']({ count: n })
+			},
+			document: {
+				title: m['media.documents']({}),
+				description: m['media.documents_description']({}),
+				search: m['media.search_documents']({}),
+				empty: m['media.empty_documents']({}),
+				icon: FileText,
+				count: (n: number) =>
+					n === 1 ? m['media.document_one']({}) : m['media.document_count']({ count: n })
+			}
+		}[tab]
+	);
 
 	$effect(() => {
 		void tab;
 		untrack(() => {
-			query = '';
-			load();
+			viewing = null;
+			list.reset();
 		});
 	});
 
-	function onSearch(value: string) {
-		query = value;
-		clearTimeout(searchTimer);
-		searchTimer = setTimeout(() => load(), 250);
-	}
+	onMount(() => {
+		if (tab === 'audio') coverFinder.resume();
+	});
 
-	function clearSearch() {
-		clearTimeout(searchTimer);
-		query = '';
-		load();
-	}
+	// Each cover shows as soon as it's found; a reload at the end catches anything missed.
+	let coverStatus = coverFinder.progress?.status;
+	$effect(() => {
+		const found = coverFinder.progress?.result?.file;
+		if (found) untrack(() => player.coverChanged(found));
+	});
+	$effect(() => {
+		const status = coverFinder.progress?.status;
+		if (tab === 'audio' && coverStatus === 'running' && status === 'completed') {
+			untrack(() => list.load());
+		}
+		coverStatus = status;
+	});
 
-	function loadMoreWhenVisible(node: HTMLElement) {
-		const observer = new IntersectionObserver((entries) => {
-			if (entries[0].isIntersecting && !loading && !loadingMore && items.length < count) {
-				load(false);
-			}
-		});
-		observer.observe(node);
-		return { destroy: () => observer.disconnect() };
-	}
+	$effect(() => {
+		const changed = player.changedCover;
+		if (changed) untrack(() => list.replace(changed));
+	});
 
 	function onKeydown(event: KeyboardEvent) {
 		const target = event.target as HTMLElement;
-		if (event.code !== 'Space' || !track || player.video) return;
+		if (event.code !== 'Space' || tab !== 'audio' || !track || player.video) return;
 		if (target.closest('input, textarea, button, a, [contenteditable], [role="dialog"]')) return;
 		event.preventDefault();
 		player.toggle();
 	}
 
-	onDestroy(() => clearTimeout(searchTimer));
+	onDestroy(() => list.destroy());
 
 	function formatDate(value: string) {
 		return new Date(value).toLocaleDateString(getLocale());
 	}
+
+	function isBook(file: StoredFile) {
+		return file.content_type === 'application/epub+zip' || /\.epub$/i.test(file.name);
+	}
 </script>
 
-<PageTitle parts={[tab === 'video' ? m['media.videos']({}) : m['media.music']({})]} />
+<PageTitle parts={[text.title]} />
 
 <svelte:window onkeydown={onKeydown} />
 
@@ -94,14 +163,12 @@
 	<div class="min-w-0 flex-1 pt-6 pb-24 sm:py-12">
 		<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
 			<div>
-				<h1 class="text-2xl font-bold sm:text-3xl">
-					{tab === 'video' ? m['media.videos']({}) : m['media.music']({})}
-				</h1>
-				<p class="mt-2 hidden text-muted-foreground sm:block">
-					{tab === 'video' ? m['media.videos_description']({}) : m['media.music_description']({})}
-				</p>
+				<h1 class="text-2xl font-bold sm:text-3xl">{text.title}</h1>
+				<p class="mt-2 hidden text-muted-foreground sm:block">{text.description}</p>
 			</div>
 		</div>
+		{#if tab === 'audio'}<MusicTabs />{/if}
+		{#if tab === 'document'}<DocumentTabs />{/if}
 
 		<div class="mb-4 flex flex-wrap items-center gap-3">
 			<label class="relative flex min-w-0 flex-1 items-center sm:max-w-sm">
@@ -109,36 +176,38 @@
 				<input
 					type="search"
 					class="h-9 w-full rounded-md border bg-background pr-8 pl-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
-					placeholder={tab === 'video' ? m['media.search_videos']({}) : m['media.search_music']({})}
-					aria-label={tab === 'video' ? m['media.search_videos']({}) : m['media.search_music']({})}
-					value={query}
-					oninput={(event) => onSearch(event.currentTarget.value)}
+					placeholder={text.search}
+					aria-label={text.search}
+					value={list.query}
+					oninput={(event) => list.search(event.currentTarget.value)}
 				/>
-				{#if query}
+				{#if list.query}
 					<button
 						class="absolute right-2 text-muted-foreground hover:text-foreground"
 						aria-label={m['media.clear_search']({})}
-						onclick={clearSearch}
+						onclick={() => list.reset()}
 					>
 						<X class="size-4" />
 					</button>
 				{/if}
 			</label>
-			{#if !loading && count > 0}
-				<span class="text-sm text-muted-foreground">
-					{tab === 'video'
-						? count === 1
-							? m['media.video_one']({})
-							: m['media.video_count']({ count })
-						: count === 1
-							? m['media.track_one']({})
-							: m['media.tracks']({ count })}
-				</span>
+			{#if !list.loading && list.count > 0}
+				<span class="text-sm text-muted-foreground">{text.count(list.count)}</span>
 				{#if tab === 'audio'}
 					<Button
 						size="sm"
+						variant="outline"
 						class="ml-auto rounded-full px-4"
-						onclick={() => player.playTrack(items, 0)}
+						disabled={coverFinder.running}
+						onclick={() => (findingCovers = true)}
+					>
+						<ImageDown class="size-4" />
+						<span class="hidden sm:inline">{m['media.find_covers']({})}</span>
+					</Button>
+					<Button
+						size="sm"
+						class="rounded-full px-4"
+						onclick={() => player.playAll({ query: list.query })}
 					>
 						<Play class="size-4 fill-current" />
 						{m['media.play_all']({})}
@@ -147,12 +216,53 @@
 			{/if}
 		</div>
 
-		{#if loading}
+		{#if tab === 'audio' && coverFinder.progress}
+			{@const progress = coverFinder.progress}
+			<div class="mb-4 space-y-1.5 rounded-md border px-3 py-2">
+				{#if progress.status === 'running'}
+					<div class="h-1.5 overflow-hidden rounded-full bg-muted">
+						<div
+							class="h-full rounded-full bg-primary transition-[width] duration-500"
+							style:width="{Math.max(progress.percent, 3)}%"
+						></div>
+					</div>
+				{/if}
+				<div class="flex items-center gap-2">
+					<p
+						class="min-w-0 flex-1 text-sm {progress.status === 'failed'
+							? 'text-destructive'
+							: 'text-muted-foreground'}"
+					>
+						{progress.message || m['media.find_covers']({})}
+					</p>
+					{#if progress.status === 'running'}
+						<Button
+							variant="ghost"
+							size="sm"
+							disabled={coverFinder.cancelling}
+							onclick={() => coverFinder.cancel()}
+						>
+							{coverFinder.cancelling ? m['task.cancelling']({}) : m['task.cancel']({})}
+						</Button>
+					{:else}
+						<button
+							class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+							aria-label={m['files.close']({})}
+							onclick={() => (coverFinder.progress = null)}
+						>
+							<X class="size-4" />
+						</button>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		{#if list.loading}
 			<div class="flex justify-center py-20 text-muted-foreground">
 				<LoaderCircle class="size-6 animate-spin" aria-label={m['media.loading']({})} />
 			</div>
-		{:else if items.length === 0}
-			{@const Icon = tab === 'video' ? Clapperboard : Music}
+		{:else if list.items.length === 0}
+			{@const Icon = text.icon}
 			<div
 				class="flex flex-col items-center gap-4 rounded-xl border border-dashed py-20 text-center"
 			>
@@ -160,106 +270,158 @@
 					<Icon class="size-6 text-muted-foreground" />
 				</span>
 				<p class="max-w-sm px-6 text-muted-foreground">
-					{#if query}
-						{m['media.no_results']({})}
-					{:else}
-						{tab === 'video' ? m['media.empty_videos']({}) : m['media.empty_music']({})}
-					{/if}
+					{list.query ? m['media.no_results']({}) : text.empty}
 				</p>
-				{#if !query}
+				{#if !list.query}
 					<Button variant="outline" href="/user/files">{m['media.go_files']({})}</Button>
 				{/if}
 			</div>
 		{:else if tab === 'audio'}
-			<ol class="divide-y rounded-xl border">
-				{#each items as file, index (file.id)}
-					{@const active = track?.id === file.id}
-					<li>
+			<TrackList
+				items={list.items}
+				onPlay={(file) => player.playTrack(file, { query: list.query })}
+				onDeleted={dropDeleted}
+			/>
+		{:else if tab === 'video'}
+			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+				{#each list.items as file (file.id)}
+					<div class="group relative">
 						<button
-							class="group flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/60 sm:gap-4 sm:px-4 {active
-								? 'bg-accent/60'
-								: ''}"
-							aria-current={active ? 'true' : undefined}
-							onclick={() => (active ? player.toggle() : player.playTrack(items, index))}
+							class="flex w-full flex-col gap-2 text-left"
+							onclick={() => player.openVideo(list.items, file)}
 						>
 							<span
-								class="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted {active
-									? 'text-primary'
-									: 'text-muted-foreground'}"
+								class="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-muted"
 							>
-								{#if active && player.playing}
-									<Play class="size-4 fill-current group-hover:hidden" />
-									<Pause class="hidden size-4 fill-current group-hover:block" />
-								{:else if active}
-									<Play class="size-4 fill-current" />
+								{#if file.thumbnail_url}
+									<img
+										src={file.thumbnail_url}
+										alt=""
+										loading="lazy"
+										class="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+									/>
+								{:else if file.preview_url}
+									<video
+										src="{file.preview_url}#t=0.1"
+										preload="metadata"
+										muted
+										class="pointer-events-none size-full object-cover transition-transform duration-300 group-hover:scale-105"
+									></video>
+								{/if}
+								<span
+									class="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30"
+								>
+									<span
+										class="flex size-12 scale-90 items-center justify-center rounded-full bg-white/90 text-black opacity-0 shadow-lg transition-all group-hover:scale-100 group-hover:opacity-100"
+									>
+										<Play class="ml-0.5 size-5 fill-current" />
+									</span>
+								</span>
+							</span>
+							<span class="min-w-0 px-0.5">
+								<span class="block truncate text-sm font-medium">{titleOf(file)}</span>
+								<span class="block text-xs text-muted-foreground">
+									{formatBytes(file.size)} · {formatDate(file.created_at)}
+								</span>
+							</span>
+						</button>
+						<button
+							class="{deleteButton} top-2 right-2 size-8"
+							aria-label={m['files.delete']({})}
+							title={m['files.delete']({})}
+							onclick={() => (deleting = file)}
+						>
+							<Trash2 class="size-4" />
+						</button>
+					</div>
+				{/each}
+			</div>
+		{:else if tab === 'image'}
+			<div class="grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-2 lg:grid-cols-6">
+				{#each list.items as file, index (file.id)}
+					<div class="group relative">
+						<button
+							class="block aspect-square w-full overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							title={file.name}
+							aria-label={file.name}
+							onclick={() => (viewing = index)}
+						>
+							<img
+								src={file.thumbnail_url ?? file.preview_url}
+								alt=""
+								loading="lazy"
+								class="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+							/>
+						</button>
+						<button
+							class="{deleteButton} top-1.5 right-1.5 size-7"
+							aria-label={m['files.delete']({})}
+							title={m['files.delete']({})}
+							onclick={() => (deleting = file)}
+						>
+							<Trash2 class="size-3.5" />
+						</button>
+					</div>
+				{/each}
+			</div>
+		{:else}
+			<ul class="divide-y rounded-xl border">
+				{#each list.items as file (file.id)}
+					{@const Icon = isBook(file) ? BookOpen : FileText}
+					<li
+						class="group flex items-center gap-1 pr-2 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/60"
+					>
+						<a
+							href={resolve('/user/documents/[id]', { id: String(file.id) })}
+							class="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3 sm:gap-4 sm:pl-4"
+						>
+							<span
+								class="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-muted-foreground"
+							>
+								{#if file.thumbnail_url}
+									<img
+										src={file.thumbnail_url}
+										alt=""
+										loading="lazy"
+										class="size-full object-cover"
+									/>
 								{:else}
-									<Music class="size-4 group-hover:hidden" />
-									<Play class="hidden size-4 fill-current group-hover:block" />
+									<Icon class="size-4" />
 								{/if}
 							</span>
 							<span class="min-w-0 flex-1">
-								<span class="block truncate text-sm font-medium" class:text-primary={active}>
-									{titleOf(file)}
+								<span class="block truncate text-sm font-medium">{file.name}</span>
+								<span class="block text-xs text-muted-foreground">
+									{formatBytes(file.size)} · {formatDate(file.created_at)}
 								</span>
-								<span class="block truncate text-xs text-muted-foreground">{file.name}</span>
 							</span>
+						</a>
+						<button
+							class="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+							aria-label={m['files.delete']({})}
+							title={m['files.delete']({})}
+							onclick={() => (deleting = file)}
+						>
+							<Trash2 class="size-4" />
 						</button>
 					</li>
 				{/each}
-			</ol>
-		{:else}
-			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-				{#each items as file (file.id)}
-					<button
-						class="group flex flex-col gap-2 text-left"
-						onclick={() => player.openVideo(items, file)}
-					>
-						<span
-							class="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-xl bg-muted"
-						>
-							{#if file.thumbnail_url}
-								<img
-									src={file.thumbnail_url}
-									alt=""
-									loading="lazy"
-									class="size-full object-cover transition-transform duration-300 group-hover:scale-105"
-								/>
-							{:else if file.preview_url}
-								<video
-									src="{file.preview_url}#t=0.1"
-									preload="metadata"
-									muted
-									class="pointer-events-none size-full object-cover transition-transform duration-300 group-hover:scale-105"
-								></video>
-							{/if}
-							<span
-								class="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/30"
-							>
-								<span
-									class="flex size-12 scale-90 items-center justify-center rounded-full bg-white/90 text-black opacity-0 shadow-lg transition-all group-hover:scale-100 group-hover:opacity-100"
-								>
-									<Play class="ml-0.5 size-5 fill-current" />
-								</span>
-							</span>
-						</span>
-						<span class="min-w-0 px-0.5">
-							<span class="block truncate text-sm font-medium">{titleOf(file)}</span>
-							<span class="block text-xs text-muted-foreground">
-								{formatBytes(file.size)} · {formatDate(file.created_at)}
-							</span>
-						</span>
-					</button>
-				{/each}
-			</div>
+			</ul>
 		{/if}
 
-		{#if items.length < count}
-			<div use:loadMoreWhenVisible class="flex justify-center py-6 text-muted-foreground">
-				{#if loadingMore}<LoaderCircle class="size-5 animate-spin" />{/if}
+		{#if !list.loading && list.hasMore}
+			<div use:whenVisible={list.loadMore} class="flex justify-center py-6 text-muted-foreground">
+				{#if list.loadingMore}<LoaderCircle class="size-5 animate-spin" />{/if}
 			</div>
 		{/if}
 	</div>
 	{#if tab === 'audio'}<SidePlayer />{/if}
 </div>
+
+{#if tab === 'image'}
+	<PhotoViewer photos={list} bind:index={viewing} onDelete={(file) => (deleting = file)} />
+{/if}
+<DeleteFileDialog bind:file={deleting} onDeleted={dropDeleted} />
+{#if tab === 'audio'}<FindCoversDialog bind:open={findingCovers} />{/if}
 
 <ScrollToTop />

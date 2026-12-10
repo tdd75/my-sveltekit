@@ -8,8 +8,10 @@
 	import { cubicOut } from 'svelte/easing';
 	import {
 		Clapperboard,
+		FileText,
 		Folder,
 		House,
+		Image,
 		Menu,
 		Music,
 		ShieldCheck,
@@ -35,6 +37,8 @@
 		...(authStore.isAuthenticated
 			? [
 					{ href: '/user/files', label: m['nav.files']({}), icon: Folder },
+					{ href: '/user/documents', label: m['media.documents']({}), icon: FileText },
+					{ href: '/user/photos', label: m['media.photos']({}), icon: Image },
 					{ href: '/user/music', label: m['media.music']({}), icon: Music },
 					{ href: '/user/videos', label: m['media.videos']({}), icon: Clapperboard }
 				]

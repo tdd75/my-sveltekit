@@ -5,13 +5,12 @@ test('guest can navigate between home and auth pages @smoke', async ({ page }) =
 	await page.goto('/');
 
 	await expect(page.getByRole('heading', { name: 'Antaru', level: 1 })).toBeVisible();
-	await expect(page.getByRole('navigation').getByRole('link', { name: 'Login' })).toBeVisible();
+	const main = page.getByRole('main');
+	for (const name of ['Files', 'Documents', 'Photos', 'Music', 'Videos']) {
+		await expect(main.getByRole('link', { name })).toBeVisible();
+	}
 
-	await page.getByRole('link', { name: 'Get Started' }).click();
-	await expect(page).toHaveURL(/\/auth\/register$/);
-	await expect(page.getByText('Create a new account to get started')).toBeVisible();
-
-	await page.getByRole('main').getByRole('link', { name: 'Login' }).click();
+	await page.getByRole('navigation').getByRole('link', { name: 'Login' }).click();
 	await expect(page).toHaveURL(/\/auth\/login$/);
 	await expect(page.getByText('Enter your email and password to login')).toBeVisible();
 

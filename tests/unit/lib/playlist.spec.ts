@@ -3,19 +3,12 @@ import { formatTime, nextIndex, previousIndex, samePlayback } from '#lib/playlis
 
 describe('playlist', () => {
 	it('moves to the next track and stops at the end unless repeating', () => {
-		const off = { shuffle: false, repeat: 'off' } as const;
-		expect(nextIndex(0, 3, off)).toBe(1);
-		expect(nextIndex(2, 3, off, true)).toBeNull();
-		expect(nextIndex(2, 3, off)).toBe(0);
-		expect(nextIndex(2, 3, { shuffle: false, repeat: 'all' }, true)).toBe(0);
-		expect(nextIndex(1, 3, { shuffle: false, repeat: 'one' }, true)).toBe(1);
-		expect(nextIndex(1, 3, { shuffle: false, repeat: 'one' })).toBe(2);
-	});
-
-	it('shuffles to a different track', () => {
-		const shuffle = { shuffle: true, repeat: 'off' } as const;
-		expect(nextIndex(1, 3, shuffle, false, () => 0)).toBe(0);
-		expect(nextIndex(1, 3, shuffle, false, () => 0.99)).toBe(2);
+		expect(nextIndex(0, 3, 'off')).toBe(1);
+		expect(nextIndex(2, 3, 'off', true)).toBeNull();
+		expect(nextIndex(2, 3, 'off')).toBe(0);
+		expect(nextIndex(2, 3, 'all', true)).toBe(0);
+		expect(nextIndex(1, 3, 'one', true)).toBe(1);
+		expect(nextIndex(1, 3, 'one')).toBe(2);
 	});
 
 	it('goes back and wraps to the last track', () => {

@@ -22,6 +22,8 @@ export interface StoredFile {
 /** How an upload treats a file with the same name in its folder. */
 export type ConflictPolicy = 'replace' | 'keep_both';
 
+export type MediaKind = 'audio' | 'video' | 'image' | 'document';
+
 export type FileOrder = '-created_at' | 'created_at' | 'name' | '-name' | '-size' | 'size';
 
 export interface Folder {
@@ -43,12 +45,15 @@ export interface FileList {
 	quota_bytes: number | null;
 }
 
+/** `all` songs, those `missing` a cover, or only the `selected` ones. */
+export type CoverScope = 'all' | 'missing' | 'selected';
+
 export interface TaskProgress {
 	task_id: string;
 	percent: number;
 	status: 'running' | 'completed' | 'failed';
 	message: string;
-	result: { download_url?: string; name?: string } | null;
+	result: { download_url?: string; name?: string; file?: StoredFile } | null;
 }
 
 async function json<T>(response: Response): Promise<T> {
@@ -67,7 +72,7 @@ export const fileService = {
 		name = '',
 		folderId: number | null = null,
 		ext = '',
-		media: 'audio' | 'video' | '' = ''
+		media: MediaKind | '' = ''
 	): Promise<FileList> {
 		const params = new URLSearchParams({
 			page: String(page),
@@ -133,6 +138,25 @@ export const fileService = {
 		return json(await apiClient.get(`/api/v1/file/${id}/`));
 	},
 
+	/** Sets the cover from a picture on this device, or from an image already in the library. */
+	async setCover(id: number, picture: File | StoredFile): Promise<StoredFile> {
+		const body =
+			picture instanceof File
+				? { upload_id: await uploadService.uploadFile(picture, 'cover') }
+				: { file_id: picture.id };
+		return json(await apiClient.put(`/api/v1/file/${id}/cover/`, { body: JSON.stringify(body) }));
+	},
+
+	/** Starts finding covers for songs and returns the task id. */
+	async findCovers(scope: CoverScope, fileIds: number[] = []): Promise<string> {
+		const task = await json<{ task_id: string }>(
+			await apiClient.post('/api/v1/file/cover/find/', {
+				body: JSON.stringify({ scope, file_ids: fileIds })
+			})
+		);
+		return task.task_id;
+	},
+
 	async downloadUrl(id: number): Promise<string> {
 		const file = await json<StoredFile>(await apiClient.get(`/api/v1/file/${id}/`));
 		return file.download_url ?? '';
@@ -178,6 +202,12 @@ export const fileService = {
 			await apiClient.get(`/api/v1/task/?${params}`)
 		);
 		return list.items;
+	},
+
+	/** Asks a running task to stop; it finishes the current file first. */
+	async cancelTask(taskId: string): Promise<void> {
+		const response = await apiClient.delete(`/api/v1/task/${taskId}/`);
+		if (!response.ok) await json(response);
 	},
 
 	/** Cancels a queued or running export, or deletes a finished export's zip. */
