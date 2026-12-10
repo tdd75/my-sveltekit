@@ -3,11 +3,13 @@
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import PhotoViewer from '#lib/components/app/photo-viewer.svelte';
 	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
-	import SidePlayer from '#lib/components/app/media-player/side-player.svelte';
-	import DeleteFileDialog from '#lib/components/app/delete-file-dialog.svelte';
+	import FileMenu from '#lib/components/app/file-menu.svelte';
 	import DocumentTabs from '#lib/components/app/document-tabs.svelte';
+	import GroupTabs from '#lib/components/app/group-tabs.svelte';
+	import AddToPlaylistDialog from '#lib/components/app/add-to-playlist-dialog.svelte';
 	import MusicTabs from '#lib/components/app/music-tabs.svelte';
 	import TrackList from '#lib/components/app/track-list.svelte';
+	import ViewToggle, { type View } from '#lib/components/app/view-toggle.svelte';
 	import FindCoversDialog from '#lib/components/app/find-covers-dialog.svelte';
 	import { coverFinder } from '#lib/stores/cover-finder.svelte.js';
 	import { onDestroy, onMount, untrack } from 'svelte';
@@ -27,10 +29,12 @@
 		LoaderCircle,
 		Music,
 		Play,
+		Plus,
 		Search,
-		Trash2,
 		X
 	} from '@lucide/svelte';
+	import { DropdownMenu } from 'bits-ui';
+	import { GROUPS } from '#lib/media-groups.js';
 
 	const PAGE_SIZE = 50;
 
@@ -52,7 +56,17 @@
 	);
 	let viewing = $state<number | null>(null);
 	let findingCovers = $state(false);
-	let deleting = $state<StoredFile | null>(null);
+	// Documents show as covers or as rows, remembered on this device.
+	let view = $state<View>('grid');
+
+	function setView(next: View) {
+		view = next;
+		try {
+			localStorage.setItem('documents.view', next);
+		} catch {
+			// storage unavailable
+		}
+	}
 
 	function dropDeleted(file: StoredFile) {
 		list.drop(file.id);
@@ -62,8 +76,8 @@
 	}
 
 	// Phones have no hover, so the delete button always shows there.
-	const deleteButton =
-		'absolute flex items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100';
+	const overlayButton =
+		'absolute flex items-center justify-center rounded-full bg-black/60 text-white transition-opacity hover:bg-black/80 focus-visible:opacity-100 data-[state=open]:opacity-100 sm:opacity-0 sm:group-hover:opacity-100';
 
 	const text = $derived(
 		{
@@ -115,13 +129,18 @@
 
 	onMount(() => {
 		if (tab === 'audio') coverFinder.resume();
+		try {
+			if (localStorage.getItem('documents.view') === 'list') view = 'list';
+		} catch {
+			// storage unavailable
+		}
 	});
 
 	// Each cover shows as soon as it's found; a reload at the end catches anything missed.
 	let coverStatus = coverFinder.progress?.status;
 	$effect(() => {
 		const found = coverFinder.progress?.result?.file;
-		if (found) untrack(() => player.coverChanged(found));
+		if (found) untrack(() => player.fileChanged(found));
 	});
 	$effect(() => {
 		const status = coverFinder.progress?.status;
@@ -132,7 +151,12 @@
 	});
 
 	$effect(() => {
-		const changed = player.changedCover;
+		const deleted = player.deletedFile;
+		if (deleted !== null) untrack(() => list.drop(deleted));
+	});
+
+	$effect(() => {
+		const changed = player.changedFile;
 		if (changed) untrack(() => list.replace(changed));
 	});
 
@@ -145,6 +169,11 @@
 	}
 
 	onDestroy(() => list.destroy());
+
+	// Photos go into albums, videos into collections.
+	const groupKind = $derived(tab === 'image' ? 'album' : 'collection');
+	let groupFileIds = $state<number[]>([]);
+	let addingToGroup = $state(false);
 
 	function formatDate(value: string) {
 		return new Date(value).toLocaleDateString(getLocale());
@@ -169,6 +198,8 @@
 		</div>
 		{#if tab === 'audio'}<MusicTabs />{/if}
 		{#if tab === 'document'}<DocumentTabs />{/if}
+		{#if tab === 'image'}<GroupTabs kind="album" />{/if}
+		{#if tab === 'video'}<GroupTabs kind="collection" />{/if}
 
 		<div class="mb-4 flex flex-wrap items-center gap-3">
 			<label class="relative flex min-w-0 flex-1 items-center sm:max-w-sm">
@@ -213,6 +244,11 @@
 						{m['media.play_all']({})}
 					</Button>
 				{/if}
+			{/if}
+			{#if tab === 'document'}
+				<div class="ml-auto flex">
+					<ViewToggle {view} onSelect={setView} />
+				</div>
 			{/if}
 		</div>
 
@@ -325,14 +361,25 @@
 								</span>
 							</span>
 						</button>
-						<button
-							class="{deleteButton} top-2 right-2 size-8"
-							aria-label={m['files.delete']({})}
-							title={m['files.delete']({})}
-							onclick={() => (deleting = file)}
-						>
-							<Trash2 class="size-4" />
-						</button>
+						{#snippet groupItems(item: string)}
+							<DropdownMenu.Item
+								class={item}
+								onSelect={() => {
+									groupFileIds = [file.id];
+									addingToGroup = true;
+								}}
+							>
+								<Plus class="size-4" />
+								{GROUPS[groupKind].addTo()}
+							</DropdownMenu.Item>
+						{/snippet}
+						<FileMenu
+							{file}
+							class="{overlayButton} top-2 right-2 size-8"
+							iconClass="size-4"
+							items={groupItems}
+							onDeleted={dropDeleted}
+						/>
 					</div>
 				{/each}
 			</div>
@@ -353,14 +400,64 @@
 								class="size-full object-cover transition-transform duration-300 group-hover:scale-105"
 							/>
 						</button>
-						<button
-							class="{deleteButton} top-1.5 right-1.5 size-7"
-							aria-label={m['files.delete']({})}
-							title={m['files.delete']({})}
-							onclick={() => (deleting = file)}
+						{#snippet groupItems(item: string)}
+							<DropdownMenu.Item
+								class={item}
+								onSelect={() => {
+									groupFileIds = [file.id];
+									addingToGroup = true;
+								}}
+							>
+								<Plus class="size-4" />
+								{GROUPS[groupKind].addTo()}
+							</DropdownMenu.Item>
+						{/snippet}
+						<FileMenu
+							{file}
+							class="{overlayButton} top-1.5 right-1.5 size-7"
+							iconClass="size-3.5"
+							items={groupItems}
+							onDeleted={dropDeleted}
+						/>
+					</div>
+				{/each}
+			</div>
+		{:else if view === 'grid'}
+			<div class="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+				{#each list.items as file (file.id)}
+					{@const Icon = isBook(file) ? BookOpen : FileText}
+					<div class="group relative">
+						<a
+							href={resolve('/user/documents/[id]', { id: String(file.id) })}
+							class="flex flex-col gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							title={file.name}
 						>
-							<Trash2 class="size-3.5" />
-						</button>
+							<!-- Every tile is the same size; the cover fits whole inside it. -->
+							<span
+								class="flex aspect-[2/3] w-full items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground shadow-sm"
+							>
+								{#if file.thumbnail_url}
+									<img
+										src={file.thumbnail_url}
+										alt=""
+										loading="lazy"
+										class="size-full object-contain transition-transform duration-300 group-hover:scale-105"
+									/>
+								{:else}
+									<Icon class="size-8" />
+								{/if}
+							</span>
+							<span class="min-w-0">
+								<span class="line-clamp-2 text-sm font-medium break-words">{file.name}</span>
+								<span class="block text-xs text-muted-foreground">{formatBytes(file.size)}</span>
+							</span>
+						</a>
+						<FileMenu
+							{file}
+							class="{overlayButton} top-1.5 right-1.5 size-7"
+							iconClass="size-3.5"
+							onDeleted={dropDeleted}
+						/>
 					</div>
 				{/each}
 			</div>
@@ -396,14 +493,7 @@
 								</span>
 							</span>
 						</a>
-						<button
-							class="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-							aria-label={m['files.delete']({})}
-							title={m['files.delete']({})}
-							onclick={() => (deleting = file)}
-						>
-							<Trash2 class="size-4" />
-						</button>
+						<FileMenu {file} onDeleted={dropDeleted} />
 					</li>
 				{/each}
 			</ul>
@@ -415,13 +505,14 @@
 			</div>
 		{/if}
 	</div>
-	{#if tab === 'audio'}<SidePlayer />{/if}
 </div>
 
 {#if tab === 'image'}
-	<PhotoViewer photos={list} bind:index={viewing} onDelete={(file) => (deleting = file)} />
+	<PhotoViewer photos={list} bind:index={viewing} onDeleted={dropDeleted} />
 {/if}
-<DeleteFileDialog bind:file={deleting} onDeleted={dropDeleted} />
+{#if tab === 'image' || tab === 'video'}
+	<AddToPlaylistDialog bind:open={addingToGroup} fileIds={groupFileIds} kind={groupKind} />
+{/if}
 {#if tab === 'audio'}<FindCoversDialog bind:open={findingCovers} />{/if}
 
 <ScrollToTop />

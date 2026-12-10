@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
 	import AddToPlaylistDialog from '#lib/components/app/add-to-playlist-dialog.svelte';
-	import DeleteFileDialog from '#lib/components/app/delete-file-dialog.svelte';
+	import FileMenu from '#lib/components/app/file-menu.svelte';
 	import LikeButton from '#lib/components/app/media-player/like-button.svelte';
 	import TrackArt from '#lib/components/app/media-player/track-art.svelte';
 	import type { StoredFile } from '#lib/services/file.js';
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
-	import { Ellipsis, ListMinus, ListPlus, Music, Pause, Play, Trash2 } from '@lucide/svelte';
+	import { ListMinus, ListPlus, Music, Pause, Play } from '@lucide/svelte';
 
 	interface Props {
 		items: StoredFile[];
@@ -19,7 +19,6 @@
 	}
 
 	let { items, onPlay, onRemove, onDeleted }: Props = $props();
-	let deleting = $state<StoredFile | null>(null);
 	const track = $derived(player.track);
 
 	let adding = $state<number[]>([]);
@@ -29,9 +28,6 @@
 		adding = [file.id];
 		addOpen = true;
 	}
-
-	const item =
-		'flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
 </script>
 
 <ol class="divide-y rounded-xl border">
@@ -80,19 +76,8 @@
 				</span>
 			</button>
 			<LikeButton fileId={file.id} iconClass="size-4" />
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger
-					class="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=open]:bg-accent"
-					aria-label={m['media.more_actions']({})}
-					title={m['media.more_actions']({})}
-				>
-					<Ellipsis class="size-4" />
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content
-					class="z-50 min-w-48 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-					sideOffset={4}
-					align="end"
-				>
+			<FileMenu {file} {onDeleted}>
+				{#snippet items(item)}
 					<DropdownMenu.Item class={item} onSelect={() => addToPlaylist(file)}>
 						<ListPlus class="size-4" />
 						{m['media.add_to_playlist']({})}
@@ -103,18 +88,10 @@
 							{m['media.remove_from_playlist']({})}
 						</DropdownMenu.Item>
 					{/if}
-					<DropdownMenu.Item
-						class="{item} text-destructive data-highlighted:text-destructive"
-						onSelect={() => (deleting = file)}
-					>
-						<Trash2 class="size-4" />
-						{m['files.delete']({})}
-					</DropdownMenu.Item>
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+				{/snippet}
+			</FileMenu>
 		</li>
 	{/each}
 </ol>
 
 <AddToPlaylistDialog bind:open={addOpen} fileIds={adding} />
-<DeleteFileDialog bind:file={deleting} {onDeleted} />

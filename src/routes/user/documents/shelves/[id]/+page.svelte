@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Dialog } from 'bits-ui';
+	import { Dialog, DropdownMenu } from 'bits-ui';
 	import { onDestroy, untrack } from 'svelte';
+	import FileMenu from '#lib/components/app/file-menu.svelte';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import PickFilesDialog from '#lib/components/app/pick-files-dialog.svelte';
 	import PlaylistNameDialog from '#lib/components/app/playlist-name-dialog.svelte';
@@ -188,14 +189,18 @@
 								<span class="block text-xs text-muted-foreground">{formatBytes(file.size)}</span>
 							</span>
 						</a>
-						<button
-							class="flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-							aria-label={m['media.remove_from_shelf']({})}
-							title={m['media.remove_from_shelf']({})}
-							onclick={() => remove(file)}
+						<FileMenu
+							{file}
+							onChanged={(changed) => documents.replace(changed)}
+							onDeleted={(deleted) => documents.drop(deleted.id)}
 						>
-							<X class="size-4" />
-						</button>
+							{#snippet items(item)}
+								<DropdownMenu.Item class={item} onSelect={() => remove(file)}>
+									<X class="size-4" />
+									{m['media.remove_from_shelf']({})}
+								</DropdownMenu.Item>
+							{/snippet}
+						</FileMenu>
 					</li>
 				{/each}
 			</ul>

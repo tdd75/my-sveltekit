@@ -1,19 +1,17 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
-	import { ShieldCheck, SunMoon, UserRound } from '@lucide/svelte';
+	import { ShieldCheck, UserRound } from '@lucide/svelte';
 	import ProfileContent from './profile-content.svelte';
-	import AppearanceContent from './appearance-content.svelte';
 	import SecurityContent from './security-content.svelte';
 	import { settingsDialog } from './settings-dialog.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 
-	// Groups are split by a line in the sidebar: the account first, then the app.
+	// Groups are split by a line in the sidebar.
 	const groups = [
 		[
 			{ id: 'profile', label: m['profile.title']({}), icon: UserRound },
 			{ id: 'security', label: m['settings.security']({}), icon: ShieldCheck }
-		],
-		[{ id: 'appearance', label: m['nav.theme']({}), icon: SunMoon }]
+		]
 	] as const;
 </script>
 
@@ -59,8 +57,6 @@
 					<ProfileContent />
 				{:else if settingsDialog.section === 'security'}
 					<SecurityContent />
-				{:else if settingsDialog.section === 'appearance'}
-					<AppearanceContent />
 				{/if}
 			</div>
 		</Dialog.Content>

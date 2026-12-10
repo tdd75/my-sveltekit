@@ -1,5 +1,4 @@
 import { browser } from '$app/env';
-import { MediaQuery } from 'svelte/reactivity';
 import { fileService, type StoredFile } from '#lib/services/file.js';
 import { nextIndex, previousIndex, samePlayback, type Repeat } from '#lib/playlist.js';
 import { playerService, type PlayerSnapshot, type SavedPlayer } from '#lib/services/player.js';
@@ -24,18 +23,17 @@ class PlayerStore {
 	shuffle = $state(false);
 	repeat = $state<Repeat>('off');
 	playError = $state(false);
-	/** On wide screens the bar can open into a player docked to the right of the page. */
-	expanded = $state(false);
 	/** The bar only shows on the music page; elsewhere music keeps playing in the background. */
 	onMusicPage = $state(false);
 	/** The cover changed last, so lists showing that file can update it. */
-	changedCover = $state<StoredFile | null>(null);
+	changedFile = $state<StoredFile | null>(null);
+	/** The last file deleted from anywhere, so lists showing it can drop it. */
+	deletedFile = $state<number | null>(null);
 	/** What the queue was built from, so toggling shuffle rebuilds the same set. */
 	private source: PlaySource = { query: '' };
 	private playId = 0;
 	/** A queue being built on the server also saves it, so local saves wait for it. */
 	private building = false;
-	private wide = new MediaQuery('min-width: 768px');
 	/** Saving waits until the saved state has been loaded, so a blank start never overwrites it. */
 	private synced = false;
 	private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -49,6 +47,10 @@ class PlayerStore {
 	videoTime = $state(0);
 	videoPaused = $state(false);
 	videoError = $state(false);
+	/** Playback speed of videos, kept from one video to the next. */
+	videoSpeed = $state(1);
+	/** Loads video with CORS so its sound can go through Web Audio; off once storage refuses it. */
+	videoCors = $state(true);
 
 	constructor() {
 		if (!browser) return;
@@ -76,10 +78,6 @@ class PlayerStore {
 		return this.onMusicPage && this.track !== null;
 	}
 
-	get docked() {
-		return this.expanded && this.wide.current && this.barVisible;
-	}
-
 	get videoIndex() {
 		const id = this.video?.id;
 		return this.videos.findIndex((item) => item.id === id);
@@ -100,15 +98,16 @@ class PlayerStore {
 	}
 
 	async setCover(file: StoredFile, picture: File | StoredFile) {
-		this.coverChanged(await fileService.setCover(file.id, picture));
+		this.fileChanged(await fileService.setCover(file.id, picture));
 	}
 
-	/** Shows a track's new cover everywhere it appears. */
-	coverChanged(updated: StoredFile) {
-		this.queue = this.queue.map((item) =>
-			item.id === updated.id ? { ...item, thumbnail_url: updated.thumbnail_url } : item
-		);
-		this.changedCover = updated;
+	/** Shows a file's new cover or name everywhere it appears. */
+	fileChanged(updated: StoredFile) {
+		const merge = (item: StoredFile) => (item.id === updated.id ? { ...item, ...updated } : item);
+		this.queue = this.queue.map(merge);
+		this.videos = this.videos.map(merge);
+		if (this.video) this.video = merge(this.video);
+		this.changedFile = updated;
 		if (this.track?.id === updated.id) this.updateMediaSession(this.track);
 	}
 
@@ -292,6 +291,7 @@ class PlayerStore {
 
 	/** Takes a deleted file out of playback, moving on to the next track if it was the current one. */
 	forget(id: number) {
+		this.deletedFile = id;
 		if (this.video?.id === id) this.closeVideo();
 		this.videos = this.videos.filter((file) => file.id !== id);
 		const index = this.queue.findIndex((file) => file.id === id);
@@ -329,7 +329,6 @@ class PlayerStore {
 		this.queue = [];
 		this.current = -1;
 		this.playing = false;
-		this.expanded = false;
 		if (browser && 'mediaSession' in navigator) navigator.mediaSession.metadata = null;
 	}
 

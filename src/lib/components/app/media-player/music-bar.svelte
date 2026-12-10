@@ -2,7 +2,6 @@
 	import { fly } from 'svelte/transition';
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
 	import { swipe, swipeDirection } from '#lib/swipe.js';
-	import { morph } from '#lib/view-transition.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { X } from '@lucide/svelte';
 	import LikeButton from './like-button.svelte';
@@ -26,10 +25,8 @@
 
 	const track = $derived(player.track);
 
-	// Wide screens dock the player beside the page; phones get the full-screen sheet.
 	function expand() {
-		if (window.matchMedia('(min-width: 768px)').matches) morph(() => (player.expanded = true));
-		else sheetOpen = true;
+		sheetOpen = true;
 	}
 
 	function onBarClick(event: MouseEvent) {
@@ -87,9 +84,7 @@
 {#if track && player.barVisible}
 	<div
 		bind:offsetHeight={height}
-		class="fixed inset-x-0 bottom-0 z-40 touch-none border-t {player.docked
-			? 'hidden'
-			: ''} bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)] backdrop-blur"
+		class="fixed inset-x-0 bottom-0 z-40 touch-none border-t bg-background/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-8px_rgb(0_0_0/0.15)] backdrop-blur"
 		style:view-transition-name="music-player"
 		transition:fly={{ y: 80, duration: 200 }}
 		use:swipe={{ axis: 'y', onEnd }}

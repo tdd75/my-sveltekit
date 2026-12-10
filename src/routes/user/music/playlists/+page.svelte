@@ -3,7 +3,6 @@
 	import MusicTabs from '#lib/components/app/music-tabs.svelte';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import PlaylistNameDialog from '#lib/components/app/playlist-name-dialog.svelte';
-	import SidePlayer from '#lib/components/app/media-player/side-player.svelte';
 	import { playlistService, type Playlist } from '#lib/services/playlist.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import { Heart, ListMusic, LoaderCircle, Plus } from '@lucide/svelte';
@@ -82,7 +81,6 @@
 			{/if}
 		{/if}
 	</div>
-	<SidePlayer />
 </div>
 
 <PlaylistNameDialog

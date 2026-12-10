@@ -3,14 +3,18 @@ import * as m from '#lib/paraglide/messages.js';
 import { apiClient } from './api-client';
 import type { StoredFile } from './file';
 
+/** Shelves, albums and collections each get their own pages; the rest are music playlists. */
+export type LibraryKind = 'shelf' | 'album' | 'collection';
+export type PlaylistKind = 'liked' | 'custom' | LibraryKind;
+
 export interface Playlist {
 	id: number;
 	/** The liked playlist's name comes from the server in the user's language. */
 	name: string;
-	kind: 'liked' | 'custom' | 'shelf';
+	kind: PlaylistKind;
 	track_count: number;
 	created_at: string;
-	/** Shelves in the shelf list: the latest added documents, newest first. */
+	/** Shelves, albums and collections in their list: the latest added files, newest first. */
 	recent?: StoredFile[];
 }
 
@@ -32,14 +36,14 @@ async function ok(response: Response) {
 }
 
 export const playlistService = {
-	/** Music playlists, or document shelves with `'shelf'`. */
-	async list(kind?: 'shelf'): Promise<Playlist[]> {
+	/** Music playlists, or the shelves, albums or collections of `kind`. */
+	async list(kind?: LibraryKind): Promise<Playlist[]> {
 		const query = kind ? `?kind=${kind}` : '';
 		return (await json<{ items: Playlist[] }>(await apiClient.get(`/api/v1/playlist/${query}`)))
 			.items;
 	},
 
-	async create(name: string, kind: 'custom' | 'shelf' = 'custom'): Promise<Playlist> {
+	async create(name: string, kind: 'custom' | LibraryKind = 'custom'): Promise<Playlist> {
 		return json(
 			await apiClient.post('/api/v1/playlist/', { body: JSON.stringify({ name, kind }) })
 		);

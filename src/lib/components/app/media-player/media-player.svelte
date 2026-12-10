@@ -15,7 +15,7 @@
 
 	// Other fixed bottom elements sit above the music bar through this variable.
 	$effect(() => {
-		const height = player.barVisible && !player.docked ? barHeight : 0;
+		const height = player.barVisible ? barHeight : 0;
 		document.documentElement.style.setProperty('--player-h', `${height}px`);
 	});
 

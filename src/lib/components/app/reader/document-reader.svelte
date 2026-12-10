@@ -8,27 +8,32 @@
 		Download,
 		List,
 		LoaderCircle,
-		Minus,
-		Plus,
+		Maximize,
+		Minimize,
+		RectangleVertical,
 		ScrollText
 	} from '@lucide/svelte';
 	import type { Book, NavItem, Rendition } from 'epubjs';
+	import { browser } from '$app/env';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { fileService, type StoredFile } from '#lib/services/file.js';
 	import {
+		READER_BACKDROPS,
 		READER_FONTS,
-		READER_THEMES,
+		SPREAD_MIN_WIDTH,
 		readerPrefs,
 		markRead,
 		savePosition,
 		savedPosition,
 		type ReaderMode,
-		type TocItem,
-		type ReaderTheme
+		type TocItem
 	} from './reader-prefs.svelte.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import PdfView from './pdf-view.svelte';
+	import ReaderSettings from './reader-settings.svelte';
+	import FileMenu from '../file-menu.svelte';
+	import TranslatePopup, { type Picked } from './translate-popup.svelte';
 
 	let { id }: { id: number } = $props();
 
@@ -49,6 +54,13 @@
 	let pdfView = $state<PdfView>();
 	let pdfPage = $state<{ page: number; total: number } | null>(null);
 
+	// Hides the browser's tabs and address bar too; not every browser allows it (iPhone Safari).
+	let canFullscreen = $state(false);
+	let fullscreen = $state(false);
+
+	let picked = $state<Picked | null>(null);
+	let pickTimer: ReturnType<typeof setTimeout> | undefined;
+
 	let book: Book | null = null;
 	let rendition: Rendition | null = null;
 
@@ -59,11 +71,29 @@
 		if (file.content_type.startsWith('text/')) return 'text';
 		return 'other';
 	});
-	const colors = $derived(READER_THEMES[readerPrefs.theme]);
+	const colors = $derived({ color: readerPrefs.color, background: readerPrefs.background });
+	const backdrop = $derived(
+		readerPrefs.backdrop === 'photo'
+			? readerPrefs.photoUrl && `url("${readerPrefs.photoUrl}")`
+			: readerPrefs.backdrop === 'none'
+				? null
+				: READER_BACKDROPS[readerPrefs.backdrop]
+	);
+	let fonts: Promise<typeof import('./reader-fonts.js')> | null = null;
 	const paged = $derived(kind === 'epub' || kind === 'text' || kind === 'pdf');
+	// PDF pages are fixed pictures, so the bars float over them and the pages get the whole height.
+	const floatingBars = $derived(kind === 'pdf' && readerPrefs.mode !== 'scroll');
+	// Plain text has no pages to put side by side.
+	const modes = $derived<ReaderMode[]>(
+		kind === 'text' ? ['paged', 'scroll'] : ['paged', 'double', 'scroll']
+	);
 
 	onMount(async () => {
 		readerPrefs.load();
+		readerPrefs.loadPhoto();
+		canFullscreen = document.fullscreenEnabled;
+		fonts = import('./reader-fonts.js');
+		fonts.then(({ installFonts }) => installFonts(document)).catch(() => {});
 		try {
 			file = await fileService.get(id);
 			markRead(id);
@@ -76,7 +106,39 @@
 		if (kind !== 'pdf') loading = false;
 	});
 
-	onDestroy(() => book?.destroy());
+	onDestroy(() => {
+		book?.destroy();
+		// Also runs during server rendering, where there is no document.
+		if (browser && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+	});
+
+	// Waits for the selection to settle, then offers to translate it; book frames are offset onto the page.
+	function onSelectionChange(win: Window) {
+		// Phones and tablets already offer translation in their own selection menu.
+		if (!matchMedia('(pointer: fine)').matches) return;
+		clearTimeout(pickTimer);
+		pickTimer = setTimeout(() => {
+			const selection = win.getSelection();
+			const text = selection?.toString().trim() ?? '';
+			if (!selection?.rangeCount || !text) {
+				picked = null;
+				return;
+			}
+			const rect = selection.getRangeAt(0).getBoundingClientRect();
+			const frame = win.frameElement?.getBoundingClientRect();
+			picked = {
+				text: text.slice(0, 2000),
+				rect: frame
+					? new DOMRect(rect.x + frame.x, rect.y + frame.y, rect.width, rect.height)
+					: rect
+			};
+		}, 250);
+	}
+
+	function toggleFullscreen() {
+		if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+		else document.documentElement.requestFullscreen().catch(() => {});
+	}
 
 	async function openEpub(url: string) {
 		const { default: ePub } = await import('epubjs');
@@ -101,28 +163,47 @@
 			height: '100%',
 			flow: scrolled ? 'scrolled' : 'paginated',
 			manager: scrolled ? 'continuous' : 'default',
-			spread: 'none',
+			spread: readerPrefs.mode === 'double' ? 'auto' : 'none',
+			minSpreadWidth: SPREAD_MIN_WIDTH,
 			allowScriptedContent: false
 		});
 		applyStyle();
+		// Opening a saved spot first lands on its chapter's start; only save once it got there.
+		let arrived = false;
 		rendition.on('relocated', (location: { start: { cfi: string; percentage: number } }) => {
-			savePosition(id, location.start.cfi);
+			if (arrived) savePosition(id, location.start.cfi);
 			percent = book!.locations.length()
 				? book!.locations.percentageFromCfi(location.start.cfi)
 				: location.start.percentage;
 		});
 		rendition.on('keyup', onKey);
+		rendition.hooks.content.register((contents: { window: Window; document: Document }) => {
+			fonts?.then(({ installFonts }) => installFonts(contents.document)).catch(() => {});
+			contents.document.addEventListener('selectionchange', () =>
+				onSelectionChange(contents.window)
+			);
+		});
 		rendition.on('click', () => {
 			if (readerPrefs.mode === 'scroll') barsShown = !barsShown;
 		});
 		await rendition.display(cfi);
+		arrived = true;
 	}
 
-	function setMode(mode: ReaderMode) {
+	// Two pages need a wide screen, so narrow ones skip that step.
+	function cycleMode() {
+		const usable = modes.filter((mode) => mode !== 'double' || innerWidth >= SPREAD_MIN_WIDTH);
+		setMode(usable[(usable.indexOf(readerPrefs.mode) + 1) % usable.length]);
+	}
+
+	async function setMode(mode: ReaderMode) {
 		if (readerPrefs.mode === mode) return;
+		const cfi = rendition?.location?.start.cfi;
 		readerPrefs.mode = mode;
 		readerPrefs.save();
-		if (book) render(rendition?.location?.start.cfi);
+		// The two-page layout widens the book's frame, so render once it has its new size.
+		await tick();
+		if (book) render(cfi);
 	}
 
 	async function openText(url: string) {
@@ -138,13 +219,14 @@
 	function applyStyle() {
 		if (!rendition) return;
 		rendition.themes.override('color', colors.color, true);
-		rendition.themes.override('background', colors.background, true);
-		rendition.themes.font(READER_FONTS[readerPrefs.font]);
-		rendition.themes.fontSize(`${readerPrefs.fontSize}%`);
+		// A see-through page lets the chosen texture or photo show behind the text.
+		rendition.themes.override('background', backdrop ? 'transparent' : colors.background, true);
+		rendition.themes.font(READER_FONTS[readerPrefs.font].family);
+		rendition.themes.fontSize(`${readerPrefs.fontSize}px`);
 	}
 
 	$effect(() => {
-		void [colors, readerPrefs.font, readerPrefs.fontSize];
+		void [colors, backdrop, readerPrefs.font, readerPrefs.fontSize];
 		applyStyle();
 	});
 
@@ -188,8 +270,8 @@
 
 	function onTextTap(event: MouseEvent) {
 		const x = event.clientX / (event.currentTarget as HTMLElement).clientWidth;
-		if (readerPrefs.mode === 'paged' && x < 0.3) turn(-1);
-		else if (readerPrefs.mode === 'paged' && x > 0.7) turn(1);
+		if (readerPrefs.mode !== 'scroll' && x < 0.3) turn(-1);
+		else if (readerPrefs.mode !== 'scroll' && x > 0.7) turn(1);
 		else barsShown = !barsShown;
 	}
 
@@ -236,19 +318,19 @@
 		else goto(resolve('/user/documents'));
 	}
 
-	function setTheme(theme: ReaderTheme) {
-		readerPrefs.theme = theme;
-		readerPrefs.save();
-	}
-
-	const themeLabels: Record<ReaderTheme, () => string> = {
-		light: () => m['reader.theme_light']({}),
-		sepia: () => m['reader.theme_sepia']({}),
-		dark: () => m['reader.theme_dark']({})
+	const modeLabels: Record<ReaderMode, () => string> = {
+		paged: () => m['reader.paged']({}),
+		double: () => m['reader.double']({}),
+		scroll: () => m['reader.scroll']({})
 	};
+	const modeIcons = { paged: RectangleVertical, double: BookOpen, scroll: ScrollText };
 </script>
 
 <svelte:window onkeyup={onKey} />
+<svelte:document
+	onfullscreenchange={() => (fullscreen = !!document.fullscreenElement)}
+	onselectionchange={() => onSelectionChange(window)}
+/>
 
 {#snippet items(list: TocItem[], depth: number)}
 	{#each list as item (item.key)}
@@ -269,11 +351,25 @@
 	style:color={paged ? colors.color : undefined}
 	class:bg-background={!paged}
 >
+	{#if paged && backdrop}
+		<!-- Behind everything in the reader; a photo is tinted with the background color to keep text readable. -->
+		<div
+			class="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center"
+			style:background-image={backdrop}
+		></div>
+		{#if readerPrefs.backdrop === 'photo'}
+			<div
+				class="pointer-events-none absolute inset-0 -z-10 opacity-75"
+				style:background={colors.background}
+			></div>
+		{/if}
+	{/if}
 	<header
 		class="flex h-12 shrink-0 items-center gap-1 border-b px-2 transition-opacity duration-200 {barsShown
 			? ''
-			: 'pointer-events-none opacity-0'}"
+			: 'pointer-events-none opacity-0'} {floatingBars ? 'absolute inset-x-0 top-0 z-10' : ''}"
 		style:border-color={paged ? `${colors.color}22` : undefined}
+		style:background={floatingBars ? colors.background : undefined}
 	>
 		<button
 			class="flex size-9 items-center justify-center rounded-full hover:bg-black/10"
@@ -333,21 +429,28 @@
 			</Popover.Root>
 		{/if}
 
+		{#if canFullscreen}
+			{@const label = fullscreen ? m['reader.exit_fullscreen']({}) : m['reader.fullscreen']({})}
+			<button
+				class="flex size-9 items-center justify-center rounded-full hover:bg-black/10"
+				aria-label={label}
+				title={label}
+				onclick={toggleFullscreen}
+			>
+				{#if fullscreen}<Minimize class="size-5" />{:else}<Maximize class="size-5" />{/if}
+			</button>
+		{/if}
+
 		{#if paged}
-			{@const nextMode = readerPrefs.mode === 'paged' ? 'scroll' : 'paged'}
-			{@const modeLabel =
-				nextMode === 'scroll' ? m['reader.switch_scroll']({}) : m['reader.switch_paged']({})}
+			{@const ModeIcon = modeIcons[readerPrefs.mode]}
+			{@const modeLabel = `${m['reader.layout']({})}: ${modeLabels[readerPrefs.mode]()}`}
 			<button
 				class="flex size-9 items-center justify-center rounded-full hover:bg-black/10"
 				aria-label={modeLabel}
 				title={modeLabel}
-				onclick={() => setMode(nextMode)}
+				onclick={cycleMode}
 			>
-				{#if nextMode === 'scroll'}
-					<ScrollText class="size-5" />
-				{:else}
-					<BookOpen class="size-5" />
-				{/if}
+				<ModeIcon class="size-5" />
 			</button>
 			<Popover.Root>
 				<Popover.Trigger
@@ -358,76 +461,22 @@
 					<ALargeSmall class="size-5" />
 				</Popover.Trigger>
 				<Popover.Content
-					class="z-60 w-64 space-y-4 rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none"
+					class="z-60 max-h-[min(36rem,calc(100dvh-5rem))] w-72 overflow-y-auto rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-none"
 					sideOffset={6}
 					align="end"
 				>
-					{#if kind !== 'pdf'}
-						<div class="flex items-center justify-between gap-2">
-							<span class="text-sm">{m['reader.font_size']({})}</span>
-							<div class="flex items-center gap-1">
-								<button
-									class="flex size-8 items-center justify-center rounded-md border hover:bg-accent"
-									aria-label={m['reader.smaller']({})}
-									onclick={() => readerPrefs.resize(-10)}
-								>
-									<Minus class="size-4" />
-								</button>
-								<span class="w-12 text-center text-sm tabular-nums">{readerPrefs.fontSize}%</span>
-								<button
-									class="flex size-8 items-center justify-center rounded-md border hover:bg-accent"
-									aria-label={m['reader.larger']({})}
-									onclick={() => readerPrefs.resize(10)}
-								>
-									<Plus class="size-4" />
-								</button>
-							</div>
-						</div>
-						<div class="grid grid-cols-2 gap-2">
-							{#each ['paged', 'scroll'] as const as mode (mode)}
-								<button
-									class="rounded-md border py-1.5 text-sm {readerPrefs.mode === mode
-										? 'border-primary ring-1 ring-primary'
-										: 'hover:bg-accent'}"
-									onclick={() => setMode(mode)}
-								>
-									{mode === 'paged' ? m['reader.paged']({}) : m['reader.scroll']({})}
-								</button>
-							{/each}
-						</div>
-						<div class="grid grid-cols-2 gap-2">
-							{#each ['serif', 'sans'] as const as font (font)}
-								<button
-									class="rounded-md border py-1.5 text-sm {readerPrefs.font === font
-										? 'border-primary ring-1 ring-primary'
-										: 'hover:bg-accent'}"
-									style:font-family={READER_FONTS[font]}
-									onclick={() => {
-										readerPrefs.font = font;
-										readerPrefs.save();
-									}}
-								>
-									{font === 'serif' ? m['reader.serif']({}) : m['reader.sans']({})}
-								</button>
-							{/each}
-						</div>
-					{/if}
-					<div class="grid grid-cols-3 gap-2">
-						{#each Object.entries(READER_THEMES) as [theme, swatch] (theme)}
-							<button
-								class="rounded-md border py-1.5 text-sm {readerPrefs.theme === theme
-									? 'ring-2 ring-primary'
-									: ''}"
-								style:background={swatch.background}
-								style:color={swatch.color}
-								onclick={() => setTheme(theme as ReaderTheme)}
-							>
-								{themeLabels[theme as ReaderTheme]()}
-							</button>
-						{/each}
-					</div>
+					<ReaderSettings pdf={kind === 'pdf'} />
 				</Popover.Content>
 			</Popover.Root>
+		{/if}
+		{#if file}
+			<FileMenu
+				{file}
+				class="size-9 hover:bg-black/10 data-[state=open]:bg-black/10"
+				iconClass="size-5"
+				onChanged={(changed) => (file = { ...file!, ...changed })}
+				onDeleted={back}
+			/>
 		{/if}
 	</header>
 
@@ -445,7 +494,7 @@
 				bind:this={pdfView}
 				url={file!.preview_url!}
 				mode={readerPrefs.mode}
-				theme={readerPrefs.theme}
+				ink={readerPrefs.recolorsPdf ? readerPrefs.color : null}
 				start={Number(savedPosition(id)) || 1}
 				onReady={(broken) => {
 					failed = broken;
@@ -475,10 +524,14 @@
 		{/if}
 
 		{#if kind === 'epub' || kind === null}
-			<div class="absolute inset-x-4 inset-y-3 sm:inset-x-[max(1rem,calc(50%-22rem))]">
+			<div
+				class="absolute inset-x-4 inset-y-3 {readerPrefs.mode === 'double'
+					? 'sm:inset-x-[max(1rem,calc(50%-36rem))]'
+					: 'sm:inset-x-[max(1rem,calc(50%-22rem))]'}"
+			>
 				<div bind:this={viewer} class="size-full"></div>
 			</div>
-			{#if kind === 'epub' && readerPrefs.mode === 'paged'}
+			{#if kind === 'epub' && readerPrefs.mode !== 'scroll'}
 				<!-- Sits over the book's iframe so taps and swipes reach the page. -->
 				<div
 					class="absolute inset-0 touch-pan-y"
@@ -497,8 +550,8 @@
 			>
 				<pre
 					class="mx-auto max-w-2xl px-5 py-6 leading-relaxed break-words whitespace-pre-wrap"
-					style:font-family={READER_FONTS[readerPrefs.font]}
-					style:font-size="{readerPrefs.fontSize}%">{text}</pre>
+					style:font-family={READER_FONTS[readerPrefs.font].family}
+					style:font-size="{readerPrefs.fontSize}px">{text}</pre>
 			</div>
 		{/if}
 	</main>
@@ -507,7 +560,8 @@
 		<footer
 			class="flex h-11 shrink-0 items-center gap-3 px-4 text-xs transition-opacity duration-200 {barsShown
 				? ''
-				: 'pointer-events-none opacity-0'}"
+				: 'pointer-events-none opacity-0'} {floatingBars ? 'absolute inset-x-0 bottom-0 z-10' : ''}"
+			style:background={floatingBars ? colors.background : undefined}
 		>
 			<input
 				type="range"
@@ -516,8 +570,13 @@
 				step="0.001"
 				value={percent}
 				aria-label={m['reader.progress']({})}
-				class="min-w-0 flex-1 accent-current"
-				oninput={(event) => (dragging = Number(event.currentTarget.value))}
+				class="media-range reader-range min-w-0 flex-1"
+				style="--progress: {(dragging ?? percent) * 100}%"
+				oninput={(event) => {
+					dragging = Number(event.currentTarget.value);
+					// PDF pages and plain text follow the thumb; a book waits for the release to lay out once.
+					if (pdfView || scroller) seek(dragging);
+				}}
 				onchange={(event) => {
 					seek(Number(event.currentTarget.value));
 					dragging = null;
@@ -526,4 +585,5 @@
 			<span class="min-w-10 text-right tabular-nums opacity-70">{progressLabel}</span>
 		</footer>
 	{/if}
+	<TranslatePopup selection={picked} />
 </div>

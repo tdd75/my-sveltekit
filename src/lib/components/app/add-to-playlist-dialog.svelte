@@ -4,8 +4,20 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { playlistService, type Playlist } from '#lib/services/playlist.js';
 	import * as m from '#lib/paraglide/messages.js';
+	import { GROUPS, type GroupKind } from '#lib/media-groups.js';
 
-	let { open = $bindable(false), fileIds }: { open?: boolean; fileIds: number[] } = $props();
+	let {
+		open = $bindable(false),
+		fileIds,
+		kind = 'custom'
+	}: {
+		open?: boolean;
+		fileIds: number[];
+		/** Music playlists by default; albums or collections for photos and videos. */
+		kind?: 'custom' | GroupKind;
+	} = $props();
+
+	const group = $derived(kind === 'custom' ? null : GROUPS[kind]);
 
 	let playlists = $state<Playlist[]>([]);
 	let loading = $state(false);
@@ -21,8 +33,8 @@
 		added = null;
 		loading = true;
 		playlistService
-			.list()
-			.then((list) => (playlists = list.filter((playlist) => playlist.kind === 'custom')))
+			.list(kind === 'custom' ? undefined : kind)
+			.then((list) => (playlists = list.filter((playlist) => playlist.kind === kind)))
 			.catch((err) => (error = err.message))
 			.finally(() => (loading = false));
 	});
@@ -46,7 +58,7 @@
 		busy = 'new';
 		error = '';
 		try {
-			const playlist = await playlistService.create(name);
+			const playlist = await playlistService.create(name, kind);
 			playlists = [...playlists, playlist];
 			name = '';
 			await addTo(playlist);
@@ -65,7 +77,9 @@
 			onOpenAutoFocus={(event) => event.preventDefault()}
 		>
 			<div class="flex items-center justify-between gap-4 border-b p-4">
-				<Dialog.Title class="text-lg font-semibold">{m['media.add_to_playlist']({})}</Dialog.Title>
+				<Dialog.Title class="text-lg font-semibold">
+					{group ? group.addTo() : m['media.add_to_playlist']({})}
+				</Dialog.Title>
 				<Dialog.Close
 					class="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-accent"
 					aria-label={m['media.close']({})}
@@ -77,7 +91,7 @@
 				<input
 					bind:value={name}
 					class="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-					placeholder={m['media.new_playlist']({})}
+					placeholder={group ? group.newGroup() : m['media.new_playlist']({})}
 					aria-label={m['media.playlist_name']({})}
 					maxlength="100"
 				/>
@@ -100,7 +114,7 @@
 					</li>
 				{:else if playlists.length === 0}
 					<li class="p-6 text-center text-sm text-muted-foreground">
-						{m['media.no_playlists']({})}
+						{group ? group.noGroups() : m['media.no_playlists']({})}
 					</li>
 				{/if}
 				{#each playlists as playlist (playlist.id)}
@@ -118,7 +132,9 @@
 								<Check class="size-4 text-primary" />
 							{:else}
 								<span class="text-xs text-muted-foreground">
-									{m['media.tracks']({ count: playlist.track_count })}
+									{group
+										? group.count(playlist.track_count)
+										: m['media.tracks']({ count: playlist.track_count })}
 								</span>
 							{/if}
 						</button>

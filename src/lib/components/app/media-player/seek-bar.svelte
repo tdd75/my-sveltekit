@@ -34,7 +34,7 @@
 		</div>
 	</div>
 {:else}
-	<div class="w-full items-center gap-2 text-xs text-muted-foreground tabular-nums {classes}">
+	<div class="flex w-full items-center gap-2 text-xs text-muted-foreground tabular-nums {classes}">
 		<span class="w-10 text-right">{formatTime(player.time)}</span>
 		{@render range()}
 		<span class="w-10">{formatTime(player.duration)}</span>

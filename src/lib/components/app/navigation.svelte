@@ -84,9 +84,13 @@
 						{/if}
 						<a
 							href={link.href}
-							class="relative flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground"
-							class:bg-accent={isActive(link.href)}
-							class:text-accent-foreground={isActive(link.href)}
+							class={link === adminLink
+								? 'relative flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/20'
+								: 'relative flex items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground'}
+							class:bg-accent={link !== adminLink && isActive(link.href)}
+							class:text-accent-foreground={link !== adminLink && isActive(link.href)}
+							class:bg-primary={link === adminLink && isActive(link.href)}
+							class:text-primary-foreground={link === adminLink && isActive(link.href)}
 						>
 							<link.icon class="size-4" />
 							{link.label}

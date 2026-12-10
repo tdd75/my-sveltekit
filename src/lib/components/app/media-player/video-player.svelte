@@ -3,11 +3,18 @@
 	import { Dialog } from 'bits-ui';
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
 	import { formatBytes } from '#lib/utils.js';
+	import FileMenu from '../file-menu.svelte';
 	import * as m from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play, X } from '@lucide/svelte';
+	import { Check, ChevronRight, Gauge, Maximize2, Minimize2, Pause, Play, X } from '@lucide/svelte';
+	import { DropdownMenu } from 'bits-ui';
+	import { VIDEO_SPEEDS } from './video-seek.js';
+	import VideoStage from './video-stage.svelte';
 
 	let duration = $state(0);
+	let fullscreen = $state(false);
+
+	const speedLabel = (speed: number) => (speed === 1 ? m['media.normal_speed']({}) : `${speed}x`);
 
 	const file = $derived(player.video);
 	const full = $derived(file !== null && player.videoMode === 'full');
@@ -31,12 +38,13 @@
 
 {#snippet videoElement(classes: string, controls: boolean)}
 	{#if file}
-		{#key file.preview_url}
+		{#key `${file.preview_url}|${player.videoCors}`}
 			<!-- A removed player fires `pause`, which must not count as the user pausing. -->
 			<!-- svelte-ignore a11y_media_has_caption -->
 			<video
 				data-player
 				src={file.preview_url}
+				crossorigin={player.videoCors ? 'anonymous' : undefined}
 				{controls}
 				autoplay={!player.videoPaused}
 				playsinline
@@ -46,10 +54,68 @@
 				onpause={(event) => event.currentTarget.isConnected && (player.videoPaused = true)}
 				onloadedmetadata={resume}
 				ontimeupdate={(event) => (player.videoTime = event.currentTarget.currentTime)}
-				onerror={() => player.recoverVideo()}
+				onerror={(event) => {
+					// Storage without CORS for this site refuses `crossorigin`; play without it then.
+					if ((event.currentTarget as HTMLVideoElement).crossOrigin !== null)
+						player.videoCors = false;
+					else player.recoverVideo();
+				}}
 				onended={() => player.stepVideo(1)}
 			></video>
 		{/key}
+	{/if}
+{/snippet}
+
+{#snippet header()}
+	{#if file}
+		<div class="flex items-center gap-1 px-2 py-2 text-white sm:px-3">
+			<Dialog.Close
+				class="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+				aria-label={m['media.close']({})}
+				title={m['media.close']({})}
+			>
+				<X class="size-5" />
+			</Dialog.Close>
+			<div class="min-w-0 flex-1 px-1">
+				<Dialog.Title class="truncate font-medium">{titleOf(file)}</Dialog.Title>
+				<p class="text-xs text-white/60">
+					{formatBytes(file.size)} · {new Date(file.created_at).toLocaleDateString(getLocale())}
+				</p>
+			</div>
+			<FileMenu
+				{file}
+				class="size-10 hover:bg-white/10 data-[state=open]:bg-white/10"
+				iconClass="size-5"
+			>
+				{#snippet items(item)}
+					<DropdownMenu.Sub>
+						<DropdownMenu.SubTrigger class="{item} data-[state=open]:bg-accent">
+							<Gauge class="size-4" />
+							{m['media.speed']({})}
+							<span class="ml-auto text-xs text-muted-foreground tabular-nums">
+								{speedLabel(player.videoSpeed)}
+							</span>
+							<ChevronRight class="size-4 text-muted-foreground" />
+						</DropdownMenu.SubTrigger>
+						<DropdownMenu.SubContent
+							class="z-[60] min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+							sideOffset={4}
+						>
+							{#each VIDEO_SPEEDS as speed (speed)}
+								<DropdownMenu.Item class={item} onSelect={() => (player.videoSpeed = speed)}>
+									{speedLabel(speed)}
+									{#if player.videoSpeed === speed}<Check class="ml-auto size-4" />{/if}
+								</DropdownMenu.Item>
+							{/each}
+						</DropdownMenu.SubContent>
+					</DropdownMenu.Sub>
+					<DropdownMenu.Item class={item} onSelect={() => (player.videoMode = 'mini')}>
+						<Minimize2 class="size-4" />
+						{m['media.minimize']({})}
+					</DropdownMenu.Item>
+				{/snippet}
+			</FileMenu>
+		</div>
 	{/if}
 {/snippet}
 
@@ -61,49 +127,21 @@
 				class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-black shadow-2xl outline-none"
 				onOpenAutoFocus={(event) => event.preventDefault()}
 			>
-				<div class="flex items-center gap-1 px-4 py-3 text-white">
-					<div class="min-w-0 flex-1 pr-2">
-						<Dialog.Title class="truncate font-medium">{titleOf(file)}</Dialog.Title>
-						<p class="text-xs text-white/60">
-							{formatBytes(file.size)} · {new Date(file.created_at).toLocaleDateString(getLocale())}
-						</p>
-					</div>
-					<button
-						class="flex size-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30"
-						aria-label={m['media.previous']({})}
-						disabled={player.videoIndex <= 0}
-						onclick={() => player.stepVideo(-1)}
-					>
-						<ChevronLeft class="size-5" />
-					</button>
-					<button
-						class="flex size-9 items-center justify-center rounded-full hover:bg-white/10 disabled:opacity-30"
-						aria-label={m['media.next']({})}
-						disabled={player.videoIndex < 0 || player.videoIndex >= player.videos.length - 1}
-						onclick={() => player.stepVideo(1)}
-					>
-						<ChevronRight class="size-5" />
-					</button>
-					<button
-						class="flex size-9 items-center justify-center rounded-full hover:bg-white/10"
-						aria-label={m['media.minimize']({})}
-						title={m['media.minimize']({})}
-						onclick={() => (player.videoMode = 'mini')}
-					>
-						<Minimize2 class="size-4" />
-					</button>
-					<Dialog.Close
-						class="flex size-9 items-center justify-center rounded-full hover:bg-white/10"
-						aria-label={m['media.close']({})}
-					>
-						<X class="size-5" />
-					</Dialog.Close>
-				</div>
+				{#if !fullscreen}{@render header()}{/if}
 				<div class="flex min-h-0 flex-1 items-center justify-center">
 					{#if player.videoError}
 						<p class="p-16 text-white/70">{m['media.play_error']({})}</p>
 					{:else}
-						{@render videoElement('max-h-[calc(100dvh-7rem)] w-full', true)}
+						<VideoStage
+							bind:fullscreen
+							{header}
+							hasPrevious={player.videoIndex > 0}
+							hasNext={player.videoIndex >= 0 && player.videoIndex < player.videos.length - 1}
+							onPrevious={() => player.stepVideo(-1)}
+							onNext={() => player.stepVideo(1)}
+						>
+							{@render videoElement('max-h-[calc(100dvh-7rem)] w-full', false)}
+						</VideoStage>
 					{/if}
 				</div>
 			</Dialog.Content>

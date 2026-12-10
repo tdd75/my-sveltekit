@@ -1,6 +1,8 @@
 <script lang="ts">
+	import ShareDialog, { type ShareTarget } from '#lib/components/app/share-dialog.svelte';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
+	import ViewToggle, { type View } from '#lib/components/app/view-toggle.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -40,6 +42,7 @@
 		CheckCircle2,
 		ChevronDown,
 		ChevronRight,
+		Minus,
 		Download,
 		Eye,
 		File as FileIcon,
@@ -50,10 +53,8 @@
 		FolderInput,
 		FolderPlus,
 		FolderUp,
-		LayoutGrid,
 		Link2,
-		Link2Off,
-		List,
+		Share2,
 		ListFilter,
 		LoaderCircle,
 		MailWarning,
@@ -66,8 +67,8 @@
 		Upload,
 		X
 	} from '@lucide/svelte';
+	import { groupExtensions, type ExtensionGroup } from '#lib/file-types.js';
 
-	type View = 'grid' | 'list';
 	type Entry =
 		| { kind: 'folder'; key: string; id: number; name: string; folder: Folder }
 		| { kind: 'file'; key: string; id: number; name: string; file: StoredFile };
@@ -100,7 +101,8 @@
 	let count = $state(0);
 	let query = $state('');
 	// File extension filter; like a search, it looks in every folder.
-	let ext = $state('');
+	let selectedExts = $state<string[]>([]);
+	const ext = $derived(selectedExts.join(','));
 	let extensions = $state<string[]>([]);
 	let path = $state<{ id: number; name: string }[]>([]);
 	let loading = $state(true);
@@ -313,11 +315,25 @@
 		return ext ? Promise.resolve([]) : folderService.list(folderId, query);
 	}
 
-	function filterBy(value: string) {
-		if (value === ext) return;
-		ext = value;
+	function toggleExtensions(values: string[], on: boolean) {
+		const rest = selectedExts.filter((value) => !values.includes(value));
+		selectedExts = on ? [...rest, ...values] : rest;
 		load();
 	}
+
+	function clearExtensions() {
+		if (!selectedExts.length) return;
+		selectedExts = [];
+		load();
+	}
+
+	const groupLabels: Record<ExtensionGroup, () => string> = {
+		documents: () => m['media.documents']({}),
+		photos: () => m['media.photos']({}),
+		music: () => m['media.music']({}),
+		videos: () => m['media.videos']({}),
+		other: () => m['files.other_types']({})
+	};
 
 	function clearSearch() {
 		clearTimeout(searchTimer);
@@ -509,30 +525,29 @@
 			icon: entry.kind === 'folder' ? FolderIcon : Eye,
 			onSelect: () => open(entry)
 		};
+		const share: MenuEntry = {
+			label: m['files.share']({}),
+			icon: Share2,
+			onSelect: () => startSharing(entry)
+		};
 		if (entry.kind === 'folder') {
-			return [openItem, 'separator', download, rename, move, 'separator', remove];
+			return [openItem, share, 'separator', download, rename, move, 'separator', remove];
 		}
-		const file = entry.file;
-		return [
-			openItem,
-			download,
-			'separator',
-			rename,
-			{ label: m['files.copy_link']({}), icon: Link2, onSelect: () => copyLink(file) },
-			...(file.share_token
-				? [
-						{
-							label: m['files.stop_sharing']({}),
-							icon: Link2Off,
-							onSelect: () => stopSharing(file)
-						}
-					]
-				: []),
-			move,
-			'separator',
-			remove
-		];
+		return [openItem, share, download, 'separator', rename, move, 'separator', remove];
 	}
+
+	// The selection bar already shows download, move and delete, so its menu only holds the rest.
+	const selectionExtras = $derived.by(() => {
+		const shown: string[] = [m['files.download']({}), m['files.move']({}), m['files.delete']({})];
+		const extras: MenuEntry[] = [];
+		for (const entry of itemMenu(selectedEntries)) {
+			if (entry === 'separator') {
+				if (extras.length && extras.at(-1) !== 'separator') extras.push(entry);
+			} else if (!shown.includes(entry.label)) extras.push(entry);
+		}
+		if (extras.at(-1) === 'separator') extras.pop();
+		return extras;
+	});
 
 	function newMenu(): MenuEntry[] {
 		return [
@@ -621,31 +636,22 @@
 		if (previewing?.id === id) previewing = { ...previewing, ...patch };
 	}
 
-	async function copyLink(file: StoredFile) {
-		error = '';
-		try {
-			// Safari only allows clipboard writes started by the click itself, so hand it a promise.
-			const token = fileService.share(file.id);
-			const blob = token.then(
-				(value) => new Blob([fileService.shareUrl(value)], { type: 'text/plain' })
-			);
-			await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
-			patchFile(file.id, { share_token: await token });
-			showNotice(m['files.link_copied']({}));
-		} catch (err) {
-			error = message(err);
-		}
+	let sharing = $state<ShareTarget | null>(null);
+
+	function startSharing(entry: Entry) {
+		sharing =
+			entry.kind === 'folder'
+				? { kind: 'folder', id: entry.id, name: entry.name, token: entry.folder.share_token }
+				: { kind: 'file', id: entry.file.id, name: entry.file.name, token: entry.file.share_token };
 	}
 
-	async function stopSharing(file: StoredFile) {
-		error = '';
-		try {
-			await fileService.unshare(file.id);
-			patchFile(file.id, { share_token: undefined });
-			showNotice(m['files.sharing_stopped']({}));
-		} catch (err) {
-			error = message(err);
-		}
+	function shareChanged(target: ShareTarget, token: string | undefined) {
+		if (target.kind === 'file') patchFile(target.id, { share_token: token });
+		else
+			folders = folders.map((folder) =>
+				folder.id === target.id ? { ...folder, share_token: token } : folder
+			);
+		if (!token) showNotice(m['files.sharing_stopped']({}));
 	}
 
 	// Moving
@@ -1002,7 +1008,7 @@
 		untrack(() => {
 			clearTimeout(searchTimer);
 			query = '';
-			ext = '';
+			selectedExts = [];
 			load();
 			loadPath(id);
 		});
@@ -1099,7 +1105,7 @@
 		<span class="min-w-0">
 			<span class="flex items-center gap-1.5">
 				<span class="truncate font-medium group-hover:underline">{entry.name}</span>
-				{#if entry.kind === 'file' && entry.file.share_token}
+				{#if (entry.kind === 'file' ? entry.file : entry.folder).share_token}
 					<span title={m['files.shared']({})}>
 						<Link2 class="size-3.5 shrink-0 text-primary" />
 					</span>
@@ -1241,57 +1247,94 @@
 						: ''}"
 					aria-label={m['files.type_filter']({})}
 				>
-					{ext ? `.${ext}` : m['files.all_types']({})}
+					{selectedExts.length === 0
+						? m['files.all_types']({})
+						: selectedExts.length === 1
+							? `.${selectedExts[0]}`
+							: m['files.types_selected']({ count: selectedExts.length })}
 					<ChevronDown class="size-3.5 text-muted-foreground" />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content
-					class="z-50 max-h-72 min-w-36 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+					class="z-50 min-w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
 					sideOffset={5}
 					align="end"
 				>
-					{#each ['', ...extensions] as value (value)}
-						<DropdownMenu.Item
-							class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-							onSelect={() => filterBy(value)}
-						>
-							<span class="flex-1">{value ? `.${value}` : m['files.all_types']({})}</span>
-							{#if value === ext}<Check class="size-4" />{/if}
-						</DropdownMenu.Item>
+					<DropdownMenu.Item
+						class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+						onSelect={clearExtensions}
+					>
+						<span class="flex-1">{m['files.all_types']({})}</span>
+						{#if selectedExts.length === 0}<Check class="size-4" />{/if}
+					</DropdownMenu.Item>
+					<DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
+					{#each groupExtensions( [...new Set( [...extensions, ...selectedExts] )] ) as [group, values] (group)}
+						{@const picked = values.filter((value) => selectedExts.includes(value)).length}
+						<DropdownMenu.Sub>
+							<DropdownMenu.SubTrigger
+								class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent"
+							>
+								<span class="flex-1">{groupLabels[group]()}</span>
+								{#if picked}
+									<span
+										class="rounded-full bg-primary/15 px-1.5 text-xs font-medium text-primary tabular-nums"
+									>
+										{picked}
+									</span>
+								{/if}
+								<ChevronRight class="size-4 text-muted-foreground" />
+							</DropdownMenu.SubTrigger>
+							<DropdownMenu.SubContent
+								class="z-50 max-h-72 min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+								sideOffset={4}
+							>
+								<DropdownMenu.CheckboxItem
+									class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm font-medium outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+									closeOnSelect={false}
+									checked={picked === values.length}
+									indeterminate={picked > 0 && picked < values.length}
+									onCheckedChange={() => toggleExtensions(values, picked < values.length)}
+								>
+									{#snippet children({ checked, indeterminate })}
+										<span
+											class="flex size-4 items-center justify-center rounded-sm border {checked ||
+											indeterminate
+												? 'border-primary bg-primary text-primary-foreground'
+												: ''}"
+										>
+											{#if checked}<Check class="size-3" />{:else if indeterminate}<Minus
+													class="size-3"
+												/>{/if}
+										</span>
+										{m['files.select_all']({})}
+									{/snippet}
+								</DropdownMenu.CheckboxItem>
+								<DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
+								{#each values as value (value)}
+									<DropdownMenu.CheckboxItem
+										class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+										closeOnSelect={false}
+										checked={selectedExts.includes(value)}
+										onCheckedChange={(on) => toggleExtensions([value], on)}
+									>
+										{#snippet children({ checked })}
+											<span
+												class="flex size-4 items-center justify-center rounded-sm border {checked
+													? 'border-primary bg-primary text-primary-foreground'
+													: ''}"
+											>
+												{#if checked}<Check class="size-3" />{/if}
+											</span>
+											.{value}
+										{/snippet}
+									</DropdownMenu.CheckboxItem>
+								{/each}
+							</DropdownMenu.SubContent>
+						</DropdownMenu.Sub>
 					{/each}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
 		{/if}
-		<Button
-			variant="outline"
-			size="icon"
-			class="sm:hidden"
-			aria-label={view === 'grid' ? m['files.view_list']({}) : m['files.view_grid']({})}
-			onclick={() => setView(view === 'grid' ? 'list' : 'grid')}
-		>
-			{#if view === 'grid'}
-				<List class="size-4" />
-			{:else}
-				<LayoutGrid class="size-4" />
-			{/if}
-		</Button>
-		<div class="hidden rounded-md border sm:flex">
-			<Button
-				variant={view === 'grid' ? 'secondary' : 'ghost'}
-				size="icon"
-				aria-label={m['files.view_grid']({})}
-				onclick={() => setView('grid')}
-			>
-				<LayoutGrid class="size-4" />
-			</Button>
-			<Button
-				variant={view === 'list' ? 'secondary' : 'ghost'}
-				size="icon"
-				aria-label={m['files.view_list']({})}
-				onclick={() => setView('list')}
-			>
-				<List class="size-4" />
-			</Button>
-		</div>
+		<ViewToggle {view} onSelect={setView} />
 	</div>
 
 	<div class="mb-4 flex min-h-10 flex-wrap items-center gap-2">
@@ -1367,7 +1410,9 @@
 			<FolderIcon class="size-14 opacity-40" />
 			<p>
 				{#if searching}
-					{m['files.no_results']({ query: query.trim() || `.${ext}` })}
+					{m['files.no_results']({
+						query: query.trim() || selectedExts.map((value) => `.${value}`).join(', ')
+					})}
 				{:else if folderId !== null}
 					{m['files.folder_empty']({})}
 				{:else}
@@ -1894,26 +1939,21 @@
 						</p>
 					</div>
 					<div class="flex shrink-0 gap-1">
-						{#if file.share_token}
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={m['files.stop_sharing']({})}
-								title={m['files.stop_sharing']({})}
-								onclick={() => stopSharing(file)}
-							>
-								<Link2Off class="size-4" />
-							</Button>
-						{/if}
 						<Button
 							variant="ghost"
 							size="icon"
-							aria-label={m['files.copy_link']({})}
-							title={m['files.copy_link']({})}
+							aria-label={m['files.share']({})}
+							title={m['files.share']({})}
 							class={file.share_token ? 'text-primary' : ''}
-							onclick={() => copyLink(file)}
+							onclick={() =>
+								(sharing = {
+									kind: 'file',
+									id: file.id,
+									name: file.name,
+									token: file.share_token
+								})}
 						>
-							<Link2 class="size-4" />
+							<Share2 class="size-4" />
 						</Button>
 						<Button
 							variant="ghost"
@@ -1983,14 +2023,16 @@
 		danger
 		onclick={actOn(selectedEntries, () => (confirmingDelete = true))}
 	/>
-	<SelectionBarAction
-		label={m['files.more_actions']({})}
-		icon={MoreVertical}
-		onclick={(event: MouseEvent) => {
-			const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-			menu = { x: rect.left, y: rect.top - 8, entries: itemMenu(selectedEntries) };
-		}}
-	/>
+	{#if selectionExtras.length}
+		<SelectionBarAction
+			label={m['files.more_actions']({})}
+			icon={MoreVertical}
+			onclick={(event: MouseEvent) => {
+				const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+				menu = { x: rect.left, y: rect.top - 8, entries: selectionExtras };
+			}}
+		/>
+	{/if}
 </SelectionBar>
 
 {#if notice}
@@ -2005,3 +2047,5 @@
 {/if}
 
 <ConnectionsDialog bind:open={connectionsOpen} />
+
+<ShareDialog bind:target={sharing} onChanged={shareChanged} />

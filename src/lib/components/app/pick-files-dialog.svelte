@@ -14,10 +14,13 @@
 		media,
 		title,
 		submitLabel,
+		single = false,
 		onPick
 	}: {
 		open?: boolean;
-		media: 'audio' | 'document';
+		media: 'audio' | 'document' | 'image' | 'video';
+		/** Picking a file replaces the earlier pick. */
+		single?: boolean;
 		title: string;
 		submitLabel: string;
 		onPick: (ids: number[]) => Promise<void>;
@@ -44,7 +47,8 @@
 	});
 
 	function toggle(id: number) {
-		picked = picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id];
+		if (picked.includes(id)) picked = picked.filter((other) => other !== id);
+		else picked = single ? [id] : [...picked, id];
 	}
 
 	async function submit() {
@@ -63,9 +67,9 @@
 
 <Dialog.Root bind:open>
 	<Dialog.Portal>
-		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/50" />
+		<Dialog.Overlay class="fixed inset-0 z-[60] bg-black/50" />
 		<Dialog.Content
-			class="fixed top-1/2 left-1/2 z-50 flex h-[min(40rem,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-background shadow-xl outline-none"
+			class="fixed top-1/2 left-1/2 z-[60] flex h-[min(40rem,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border bg-background shadow-xl outline-none"
 		>
 			<div class="flex items-center justify-between gap-4 border-b p-4">
 				<Dialog.Title class="text-lg font-semibold">{title}</Dialog.Title>

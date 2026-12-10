@@ -1,3 +1,11 @@
+<script lang="ts" module>
+	import type { Playlist as CachedShelf } from '#lib/services/playlist.js';
+	import type { StoredFile as CachedFile } from '#lib/services/file.js';
+
+	// What was shown last time, so coming back from a book shows the shelves at once.
+	let cache: { shelves: CachedShelf[]; recent: CachedFile[] } | null = null;
+</script>
+
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -12,25 +20,29 @@
 	import * as m from '#lib/paraglide/messages.js';
 	import { Clock, Library, LoaderCircle, Plus } from '@lucide/svelte';
 
-	let shelves = $state<Playlist[]>([]);
-	let recent = $state<StoredFile[]>([]);
-	let loading = $state(true);
+	let shelves = $state<Playlist[]>(cache?.shelves ?? []);
+	let recent = $state<StoredFile[]>(cache?.recent ?? []);
+	let loading = $state(!cache);
 	let error = $state('');
 	let creating = $state(false);
 
-	onMount(() => {
-		playlistService
-			.list('shelf')
-			.then((list) => (shelves = list))
-			.catch((err) => (error = err.message))
-			.finally(() => (loading = false));
-		loadRecent();
+	// Both rows load together, so the page fills in once instead of shifting as each arrives.
+	onMount(async () => {
+		try {
+			[shelves, recent] = await Promise.all([playlistService.list('shelf'), loadRecent()]);
+			cache = { shelves, recent };
+			error = '';
+		} catch (err) {
+			if (!cache) error = (err as Error).message;
+		} finally {
+			loading = false;
+		}
 	});
 
 	async function loadRecent() {
 		const ids = recentReads();
 		const results = await Promise.allSettled(ids.map((id) => fileService.get(id)));
-		recent = results.flatMap((result, index) => {
+		return results.flatMap((result, index) => {
 			if (result.status === 'fulfilled') return [result.value];
 			forgetRead(ids[index]);
 			return [];

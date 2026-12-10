@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
-	import { ChevronLeft, ChevronRight, Trash2, X } from '@lucide/svelte';
+	import { ChevronLeft, ChevronRight, X } from '@lucide/svelte';
+	import FileMenu from './file-menu.svelte';
 	import type { PagedFiles } from '#lib/paged-files.svelte.js';
 	import type { StoredFile } from '#lib/services/file.js';
 	import * as m from '#lib/paraglide/messages.js';
@@ -9,10 +10,10 @@
 		photos: PagedFiles;
 		/** Photo being shown; null when closed. */
 		index: number | null;
-		onDelete: (file: StoredFile) => void;
+		onDeleted: (file: StoredFile) => void;
 	}
 
-	let { photos, index = $bindable(), onDelete }: Props = $props();
+	let { photos, index = $bindable(), onDeleted }: Props = $props();
 
 	const photo = $derived(index === null ? null : (photos.items[index] ?? null));
 	const hasPrevious = $derived(index !== null && index > 0);
@@ -45,14 +46,12 @@
 			<div class="flex items-center gap-4 p-3">
 				<Dialog.Title class="min-w-0 flex-1 truncate text-sm">{photo?.name}</Dialog.Title>
 				{#if photo}
-					<button
-						class="flex size-9 items-center justify-center rounded-full hover:bg-white/10"
-						aria-label={m['files.delete']({})}
-						title={m['files.delete']({})}
-						onclick={() => photo && onDelete(photo)}
-					>
-						<Trash2 class="size-5" />
-					</button>
+					<FileMenu
+						file={photo}
+						class="size-9 hover:bg-white/10 data-[state=open]:bg-white/10"
+						iconClass="size-5"
+						{onDeleted}
+					/>
 				{/if}
 				<Dialog.Close
 					class="flex size-9 items-center justify-center rounded-full hover:bg-white/10"

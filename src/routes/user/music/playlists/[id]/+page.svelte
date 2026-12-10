@@ -7,7 +7,6 @@
 	import PickFilesDialog from '#lib/components/app/pick-files-dialog.svelte';
 	import PlaylistNameDialog from '#lib/components/app/playlist-name-dialog.svelte';
 	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
-	import SidePlayer from '#lib/components/app/media-player/side-player.svelte';
 	import TrackList from '#lib/components/app/track-list.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { PagedFiles, whenVisible } from '#lib/paged-files.svelte.js';
@@ -62,7 +61,7 @@
 	});
 
 	$effect(() => {
-		const changed = player.changedCover;
+		const changed = player.changedFile;
 		if (changed) untrack(() => tracks.replace(changed));
 	});
 
@@ -216,7 +215,6 @@
 			{/if}
 		{/if}
 	</div>
-	<SidePlayer />
 </div>
 
 <ScrollToTop />

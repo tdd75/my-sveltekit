@@ -174,27 +174,81 @@
 .media-range {
 	appearance: none;
 	cursor: pointer;
-	height: 17px;
-	padding-block: 7px;
+	height: 20px;
+	padding-block: 7.5px;
 	border-radius: 9999px;
 	background: linear-gradient(
 		to right,
 		var(--color-primary) var(--progress),
-		var(--color-muted) var(--progress)
+		color-mix(in oklab, var(--color-foreground) 18%, transparent) var(--progress)
+	);
+	background-clip: content-box;
+	touch-action: none;
+}
+/* The knob always shows where the bar is, and grows while dragged. */
+.media-range::-webkit-slider-thumb {
+	appearance: none;
+	width: 14px;
+	height: 14px;
+	border-radius: 9999px;
+	background: var(--color-primary);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+	transition: transform 150ms;
+}
+.media-range::-moz-range-thumb {
+	width: 14px;
+	height: 14px;
+	border: none;
+	border-radius: 9999px;
+	background: var(--color-primary);
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+	transition: transform 150ms;
+}
+.media-range:active::-webkit-slider-thumb,
+.media-range:focus-visible::-webkit-slider-thumb {
+	transform: scale(1.3);
+}
+.media-range:active::-moz-range-thumb,
+.media-range:focus-visible::-moz-range-thumb {
+	transform: scale(1.3);
+}
+
+/* Over a video: white on a faint track, the buffered part showing through. */
+.video-range {
+	padding-block: 8px;
+	background: linear-gradient(
+		to right,
+		#fff var(--progress),
+		rgb(255 255 255 / 0.25) var(--progress)
+	);
+	background-clip: content-box;
+	transition: padding 150ms;
+}
+.video-range:hover,
+.video-range:active {
+	padding-block: 7px;
+}
+.video-range::-webkit-slider-thumb {
+	background: #fff;
+}
+.video-range::-moz-range-thumb {
+	background: #fff;
+}
+
+/* In the reader: drawn in the page's text color. */
+.reader-range {
+	background: linear-gradient(
+		to right,
+		currentColor var(--progress),
+		color-mix(in oklab, currentColor 20%, transparent) var(--progress)
 	);
 	background-clip: content-box;
 }
-.media-range::-webkit-slider-thumb {
-	appearance: none;
-	width: 12px;
-	height: 12px;
-	opacity: 0;
+.reader-range::-webkit-slider-thumb {
+	background: currentColor;
 }
-.media-range::-moz-range-thumb {
-	width: 12px;
-	height: 12px;
-	border: none;
-	opacity: 0;
+.reader-range::-moz-range-thumb {
+	background: currentColor;
 }
 
 /* Music bar <-> docked player morph. */

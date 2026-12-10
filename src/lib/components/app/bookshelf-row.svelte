@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import type { StoredFile } from '#lib/services/file.js';
 
 	let {
@@ -41,6 +42,9 @@
 		};
 	}
 
+	// A cover keeps a book-shaped space until it has loaded, so the row doesn't jump as covers arrive.
+	const loaded = new SvelteSet<number>();
+
 	function titleOf(file: StoredFile) {
 		return file.name.replace(/\.[^.]+$/, '');
 	}
@@ -78,13 +82,22 @@
 					{#if book.thumbnail_url}
 						<span class="flex h-[90%] items-stretch">
 							<span
-								class="relative overflow-hidden rounded-l-[1px] rounded-r-[3px] shadow-[3px_2px_6px_rgba(0,0,0,0.4)]"
+								class="relative overflow-hidden rounded-l-[1px] rounded-r-[3px] shadow-[3px_2px_6px_rgba(0,0,0,0.4)] {loaded.has(
+									book.id
+								)
+									? ''
+									: 'aspect-[2/3] bg-stone-400/40'}"
 							>
 								<img
 									src={book.thumbnail_url}
 									alt={book.name}
 									loading="lazy"
-									class="h-full w-auto max-w-32 object-cover"
+									class="h-full w-auto max-w-32 object-cover transition-opacity duration-300 {loaded.has(
+										book.id
+									)
+										? ''
+										: 'absolute inset-0 opacity-0'}"
+									onload={() => loaded.add(book.id)}
 								/>
 								<!-- Light falling across the hinge, so the cover reads as a bound book. -->
 								<span

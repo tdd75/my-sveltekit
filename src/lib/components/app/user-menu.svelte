@@ -1,7 +1,18 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { DropdownMenu } from 'bits-ui';
-	import { LogOut, Settings, User } from '@lucide/svelte';
+	import {
+		Check,
+		ChevronRight,
+		LogOut,
+		Monitor,
+		Moon,
+		Settings,
+		Sun,
+		SunMoon,
+		User
+	} from '@lucide/svelte';
+	import { themeStore, type ThemeMode } from '#lib/stores/theme.svelte.js';
 	import { authService, type UserProfile } from '#lib/services/auth.js';
 	import { authStore } from '#lib/stores/auth.svelte.js';
 	import { useUserProfile } from '#lib/hooks/use-user-profile.svelte.js';
@@ -17,6 +28,12 @@
 
 	const itemClass =
 		'relative flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50';
+
+	const themes: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
+		{ value: 'light', label: m['nav.theme_light']({}), icon: Sun },
+		{ value: 'dark', label: m['nav.theme_dark']({}), icon: Moon },
+		{ value: 'system', label: m['nav.theme_system']({}), icon: Monitor }
+	];
 
 	async function handleLogout() {
 		await authService.logout();
@@ -74,6 +91,36 @@
 				<Settings class="h-4 w-4" />
 				{m['nav.settings']({})}
 			</DropdownMenu.Item>
+			<DropdownMenu.Sub>
+				<DropdownMenu.SubTrigger class="{itemClass} data-[state=open]:bg-accent">
+					<SunMoon class="h-4 w-4" />
+					{m['nav.theme']({})}
+					<ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
+				</DropdownMenu.SubTrigger>
+				<DropdownMenu.SubContent
+					class="z-50 w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+					side="right"
+					align="start"
+					sideOffset={6}
+					alignOffset={-5}
+				>
+					<DropdownMenu.RadioGroup
+						value={themeStore.mode}
+						onValueChange={(value) => themeStore.setMode(value as ThemeMode)}
+					>
+						{#each themes as theme (theme.value)}
+							{@const Icon = theme.icon}
+							<DropdownMenu.RadioItem class={itemClass} value={theme.value}>
+								{#snippet children({ checked })}
+									<Icon class="h-4 w-4" />
+									{theme.label}
+									{#if checked}<Check class="ml-auto h-4 w-4" />{/if}
+								{/snippet}
+							</DropdownMenu.RadioItem>
+						{/each}
+					</DropdownMenu.RadioGroup>
+				</DropdownMenu.SubContent>
+			</DropdownMenu.Sub>
 		</div>
 		<div class="border-t p-1">
 			<DropdownMenu.Item

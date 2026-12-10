@@ -35,6 +35,18 @@ export interface Folder {
 	path?: { id: number; name: string }[];
 	/** Bytes of every file inside, nested folders included; only when listing. */
 	size?: number;
+	share_token?: string;
+}
+
+/** One folder of a shared folder, as anyone with the link sees it. */
+export interface SharedFolder {
+	id: number;
+	name: string;
+	/** From the shared folder down to this one. */
+	path: { id: number; name: string }[];
+	folders: { id: number; name: string }[];
+	/** `download_url` is a path on the API. */
+	files: StoredFile[];
 }
 
 export interface FileList {
@@ -281,5 +293,32 @@ export const folderService = {
 	async remove(id: number): Promise<void> {
 		const response = await apiClient.delete(`/api/v1/folder/${id}/`);
 		if (!response.ok) await json(response);
+	},
+
+	/** Turns on the public link and returns its token. */
+	async share(id: number): Promise<string> {
+		const folder = await json<Folder>(await apiClient.post(`/api/v1/folder/${id}/share/`));
+		return folder.share_token!;
+	},
+
+	async unshare(id: number): Promise<void> {
+		const response = await apiClient.delete(`/api/v1/folder/${id}/share/`);
+		if (!response.ok) throw new Error(m['files.error_failed']({}));
+	},
+
+	/** The page anyone with the link opens. */
+	shareUrl(token: string): string {
+		return `${window.location.origin}/s/${token}`;
+	},
+
+	/** A folder of a shared tree; needs no sign-in. */
+	async shared(token: string, folderId: number | null): Promise<SharedFolder> {
+		const query = folderId === null ? '' : `?folder_id=${folderId}`;
+		const response = await fetch(`${API_BASE_URL}/api/v1/share/folder/${token}/${query}`);
+		return json(response);
+	},
+
+	apiUrl(path: string): string {
+		return `${API_BASE_URL || window.location.origin}${path}`;
 	}
 };
