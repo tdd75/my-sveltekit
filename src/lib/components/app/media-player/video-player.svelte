@@ -1,12 +1,20 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
+	import SubMenu from '#lib/components/app/sub-menu.svelte';
 	import { Dialog } from 'bits-ui';
 	import { player, titleOf } from '#lib/stores/player.svelte.js';
-	import { formatBytes } from '#lib/utils.js';
 	import FileMenu from '../file-menu.svelte';
 	import * as m from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { Check, ChevronRight, Gauge, Maximize2, Minimize2, Pause, Play, X } from '@lucide/svelte';
+	import {
+		Check,
+		ChevronDown,
+		ChevronRight,
+		Gauge,
+		Maximize2,
+		Pause,
+		Play,
+		X
+	} from '@lucide/svelte';
 	import { DropdownMenu } from 'bits-ui';
 	import { VIDEO_SPEEDS } from './video-seek.js';
 	import VideoStage from './video-stage.svelte';
@@ -69,50 +77,53 @@
 {#snippet header()}
 	{#if file}
 		<div class="flex items-center gap-1 px-2 py-2 text-white sm:px-3">
-			<Dialog.Close
-				class="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
-				aria-label={m['media.close']({})}
-				title={m['media.close']({})}
-			>
-				<X class="size-5" />
-			</Dialog.Close>
+			{#if fullscreen}
+				<button
+					class="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+					aria-label={m['reader.exit_fullscreen']({})}
+					title={m['reader.exit_fullscreen']({})}
+					onclick={() => document.exitFullscreen().catch(() => {})}
+				>
+					<ChevronDown class="size-6" />
+				</button>
+			{:else}
+				<Dialog.Close
+					class="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
+					aria-label={m['media.close']({})}
+					title={m['media.close']({})}
+				>
+					<X class="size-5" />
+				</Dialog.Close>
+			{/if}
 			<div class="min-w-0 flex-1 px-1">
 				<Dialog.Title class="truncate font-medium">{titleOf(file)}</Dialog.Title>
-				<p class="text-xs text-white/60">
-					{formatBytes(file.size)} · {new Date(file.created_at).toLocaleDateString(getLocale())}
-				</p>
 			</div>
 			<FileMenu
 				{file}
 				class="size-10 hover:bg-white/10 data-[state=open]:bg-white/10"
 				iconClass="size-5"
+				shareButton
 			>
 				{#snippet items(item)}
-					<DropdownMenu.Sub>
-						<DropdownMenu.SubTrigger class="{item} data-[state=open]:bg-accent">
+					<SubMenu
+						triggerClass="{item} data-[state=open]:bg-accent"
+						contentClass="z-[60] min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+					>
+						{#snippet trigger()}
 							<Gauge class="size-4" />
 							{m['media.speed']({})}
 							<span class="ml-auto text-xs text-muted-foreground tabular-nums">
 								{speedLabel(player.videoSpeed)}
 							</span>
 							<ChevronRight class="size-4 text-muted-foreground" />
-						</DropdownMenu.SubTrigger>
-						<DropdownMenu.SubContent
-							class="z-[60] min-w-36 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-							sideOffset={4}
-						>
-							{#each VIDEO_SPEEDS as speed (speed)}
-								<DropdownMenu.Item class={item} onSelect={() => (player.videoSpeed = speed)}>
-									{speedLabel(speed)}
-									{#if player.videoSpeed === speed}<Check class="ml-auto size-4" />{/if}
-								</DropdownMenu.Item>
-							{/each}
-						</DropdownMenu.SubContent>
-					</DropdownMenu.Sub>
-					<DropdownMenu.Item class={item} onSelect={() => (player.videoMode = 'mini')}>
-						<Minimize2 class="size-4" />
-						{m['media.minimize']({})}
-					</DropdownMenu.Item>
+						{/snippet}
+						{#each VIDEO_SPEEDS as speed (speed)}
+							<DropdownMenu.Item class={item} onSelect={() => (player.videoSpeed = speed)}>
+								{speedLabel(speed)}
+								{#if player.videoSpeed === speed}<Check class="ml-auto size-4" />{/if}
+							</DropdownMenu.Item>
+						{/each}
+					</SubMenu>
 				{/snippet}
 			</FileMenu>
 		</div>

@@ -1,10 +1,12 @@
 <script lang="ts">
+	import FileInfoDialog from '#lib/components/app/file-info-dialog.svelte';
+	import SubMenu from '#lib/components/app/sub-menu.svelte';
 	import ShareDialog, { type ShareTarget } from '#lib/components/app/share-dialog.svelte';
 	import PageTitle from '#lib/components/app/page-title.svelte';
 	import ScrollToTop from '#lib/components/app/scroll-to-top.svelte';
 	import ViewToggle, { type View } from '#lib/components/app/view-toggle.svelte';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Selection } from '#lib/selection.svelte.js';
 	import { Dialog, DropdownMenu } from 'bits-ui';
@@ -53,7 +55,9 @@
 		FolderInput,
 		FolderPlus,
 		FolderUp,
+		Info,
 		Link2,
+		Link2Off,
 		Share2,
 		ListFilter,
 		LoaderCircle,
@@ -269,6 +273,35 @@
 			await goto('/user/files', { replaceState: true });
 		}
 	}
+
+	// `?highlight=<file id>` (from file info) scrolls to that file, loading more until it shows, and
+	// flashes it once.
+	const highlightId = $derived(Number(page.url.searchParams.get('highlight')) || null);
+
+	$effect(() => {
+		const id = highlightId;
+		if (!id || loading || loadingMore) return;
+		const row = document.querySelector<HTMLElement>(`[data-item="f${id}"]`);
+		if (!row && hasMore && files.length > 0) {
+			loadMore();
+			return;
+		}
+		const url = new URL(page.url.href);
+		url.searchParams.delete('highlight');
+		replaceState(url, page.state);
+		if (!row) return;
+		row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		row.animate(
+			[
+				{
+					backgroundColor: 'color-mix(in oklab, var(--primary) 25%, transparent)',
+					boxShadow: '0 0 0 2px var(--primary)'
+				},
+				{}
+			],
+			{ duration: 1400, delay: 300, easing: 'ease-out', fill: 'backwards' }
+		);
+	});
 
 	async function loadMore() {
 		if (loading || loadingMore || !hasMore) return;
@@ -530,10 +563,36 @@
 			icon: Share2,
 			onSelect: () => startSharing(entry)
 		};
+		const stop: MenuEntry[] = (entry.kind === 'folder' ? entry.folder : entry.file).share_token
+			? [
+					{
+						label: m['files.stop_sharing']({}),
+						icon: Link2Off,
+						onSelect: () => stopSharing(entry)
+					}
+				]
+			: [];
 		if (entry.kind === 'folder') {
-			return [openItem, share, 'separator', download, rename, move, 'separator', remove];
+			return [openItem, share, ...stop, 'separator', download, rename, move, 'separator', remove];
 		}
-		return [openItem, share, download, 'separator', rename, move, 'separator', remove];
+		const file = entry.file;
+		const info: MenuEntry = {
+			label: m['files.info']({}),
+			icon: Info,
+			onSelect: () => (showingInfo = file)
+		};
+		return [
+			openItem,
+			info,
+			share,
+			...stop,
+			download,
+			'separator',
+			rename,
+			move,
+			'separator',
+			remove
+		];
 	}
 
 	// The selection bar already shows download, move and delete, so its menu only holds the rest.
@@ -637,12 +696,27 @@
 	}
 
 	let sharing = $state<ShareTarget | null>(null);
+	let showingInfo = $state<StoredFile | null>(null);
 
 	function startSharing(entry: Entry) {
 		sharing =
 			entry.kind === 'folder'
 				? { kind: 'folder', id: entry.id, name: entry.name, token: entry.folder.share_token }
 				: { kind: 'file', id: entry.file.id, name: entry.file.name, token: entry.file.share_token };
+	}
+
+	async function stopSharing(entry: Entry) {
+		error = '';
+		const target: ShareTarget =
+			entry.kind === 'folder'
+				? { kind: 'folder', id: entry.id, name: entry.name }
+				: { kind: 'file', id: entry.file.id, name: entry.file.name };
+		try {
+			await (entry.kind === 'folder' ? folderService : fileService).unshare(target.id);
+			shareChanged(target, undefined);
+		} catch (err) {
+			error = message(err);
+		}
 	}
 
 	function shareChanged(target: ShareTarget, token: string | undefined) {
@@ -1269,10 +1343,11 @@
 					<DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
 					{#each groupExtensions( [...new Set( [...extensions, ...selectedExts] )] ) as [group, values] (group)}
 						{@const picked = values.filter((value) => selectedExts.includes(value)).length}
-						<DropdownMenu.Sub>
-							<DropdownMenu.SubTrigger
-								class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent"
-							>
+						<SubMenu
+							triggerClass="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[state=open]:bg-accent"
+							contentClass="z-50 min-w-40 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+						>
+							{#snippet trigger()}
 								<span class="flex-1">{groupLabels[group]()}</span>
 								{#if picked}
 									<span
@@ -1282,54 +1357,49 @@
 									</span>
 								{/if}
 								<ChevronRight class="size-4 text-muted-foreground" />
-							</DropdownMenu.SubTrigger>
-							<DropdownMenu.SubContent
-								class="z-50 max-h-72 min-w-40 overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-								sideOffset={4}
+							{/snippet}
+							<DropdownMenu.CheckboxItem
+								class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm font-medium outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+								closeOnSelect={false}
+								checked={picked === values.length}
+								indeterminate={picked > 0 && picked < values.length}
+								onCheckedChange={() => toggleExtensions(values, picked < values.length)}
 							>
+								{#snippet children({ checked, indeterminate })}
+									<span
+										class="flex size-4 items-center justify-center rounded-sm border {checked ||
+										indeterminate
+											? 'border-primary bg-primary text-primary-foreground'
+											: ''}"
+									>
+										{#if checked}<Check class="size-3" />{:else if indeterminate}<Minus
+												class="size-3"
+											/>{/if}
+									</span>
+									{m['files.select_all']({})}
+								{/snippet}
+							</DropdownMenu.CheckboxItem>
+							<DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
+							{#each values as value (value)}
 								<DropdownMenu.CheckboxItem
-									class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm font-medium outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+									class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
 									closeOnSelect={false}
-									checked={picked === values.length}
-									indeterminate={picked > 0 && picked < values.length}
-									onCheckedChange={() => toggleExtensions(values, picked < values.length)}
+									checked={selectedExts.includes(value)}
+									onCheckedChange={(on) => toggleExtensions([value], on)}
 								>
-									{#snippet children({ checked, indeterminate })}
+									{#snippet children({ checked })}
 										<span
-											class="flex size-4 items-center justify-center rounded-sm border {checked ||
-											indeterminate
+											class="flex size-4 items-center justify-center rounded-sm border {checked
 												? 'border-primary bg-primary text-primary-foreground'
 												: ''}"
 										>
-											{#if checked}<Check class="size-3" />{:else if indeterminate}<Minus
-													class="size-3"
-												/>{/if}
+											{#if checked}<Check class="size-3" />{/if}
 										</span>
-										{m['files.select_all']({})}
+										.{value}
 									{/snippet}
 								</DropdownMenu.CheckboxItem>
-								<DropdownMenu.Separator class="-mx-1 my-1 h-px bg-border" />
-								{#each values as value (value)}
-									<DropdownMenu.CheckboxItem
-										class="flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-										closeOnSelect={false}
-										checked={selectedExts.includes(value)}
-										onCheckedChange={(on) => toggleExtensions([value], on)}
-									>
-										{#snippet children({ checked })}
-											<span
-												class="flex size-4 items-center justify-center rounded-sm border {checked
-													? 'border-primary bg-primary text-primary-foreground'
-													: ''}"
-											>
-												{#if checked}<Check class="size-3" />{/if}
-											</span>
-											.{value}
-										{/snippet}
-									</DropdownMenu.CheckboxItem>
-								{/each}
-							</DropdownMenu.SubContent>
-						</DropdownMenu.Sub>
+							{/each}
+						</SubMenu>
 					{/each}
 				</DropdownMenu.Content>
 			</DropdownMenu.Root>
@@ -2049,3 +2119,4 @@
 <ConnectionsDialog bind:open={connectionsOpen} />
 
 <ShareDialog bind:target={sharing} onChanged={shareChanged} />
+<FileInfoDialog bind:file={showingInfo} />

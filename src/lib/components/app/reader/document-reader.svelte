@@ -346,6 +346,7 @@
 {/snippet}
 
 <div
+	data-swipe-ignore
 	class="fixed inset-0 z-50 flex flex-col"
 	style:background={paged ? colors.background : undefined}
 	style:color={paged ? colors.color : undefined}
@@ -474,6 +475,7 @@
 				{file}
 				class="size-9 hover:bg-black/10 data-[state=open]:bg-black/10"
 				iconClass="size-5"
+				shareButton
 				onChanged={(changed) => (file = { ...file!, ...changed })}
 				onDeleted={back}
 			/>

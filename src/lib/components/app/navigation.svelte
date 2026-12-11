@@ -10,7 +10,6 @@
 		Clapperboard,
 		FileText,
 		Folder,
-		House,
 		Image,
 		Menu,
 		Music,
@@ -33,7 +32,6 @@
 	);
 
 	const navLinks = $derived([
-		{ href: '/', label: m['nav.home']({}), icon: House },
 		...(authStore.isAuthenticated
 			? [
 					{ href: '/user/files', label: m['nav.files']({}), icon: Folder },
@@ -52,15 +50,55 @@
 	let menuOpen = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
-	function isActive(href: string) {
-		if (href === '/') {
-			return currentPath === '/';
+	// On phones a swipe to the right opens the menu, unless it starts on something that uses
+	// sideways drags itself (sliders, players, viewers, scrolling rows).
+	let swipe: { x: number; y: number } | null = null;
+
+	function usesSideways(target: EventTarget | null) {
+		for (let node = target as HTMLElement | null; node; node = node.parentElement) {
+			if (node.matches('input, video, [role="dialog"], [data-swipe-ignore]')) return true;
+			if (node.scrollWidth > node.clientWidth && getComputedStyle(node).overflowX !== 'visible')
+				return true;
 		}
+		return false;
+	}
+
+	function swipeStart(event: TouchEvent) {
+		const touch = event.touches[0];
+		swipe =
+			event.touches.length === 1 &&
+			isAuthenticated &&
+			!menuOpen &&
+			matchMedia('(max-width: 767px)').matches &&
+			!usesSideways(event.target)
+				? { x: touch.clientX, y: touch.clientY }
+				: null;
+	}
+
+	function swipeMove(event: TouchEvent) {
+		if (!swipe) return;
+		const touch = event.touches[0];
+		const dx = touch.clientX - swipe.x;
+		const dy = Math.abs(touch.clientY - swipe.y);
+		if (dy > 40 || dx < -10) swipe = null;
+		else if (dx > 70 && dy < dx / 2) {
+			swipe = null;
+			menuOpen = true;
+		}
+	}
+
+	function isActive(href: string) {
 		return currentPath.startsWith(href);
 	}
 
 	const isAuthenticated = $derived(authStore.isAuthenticated);
 </script>
+
+<svelte:window
+	ontouchstart={swipeStart}
+	ontouchmove={swipeMove}
+	ontouchend={() => (swipe = null)}
+/>
 
 <nav class="border-b bg-background">
 	<div class="app-container flex h-16 items-center justify-between">
@@ -72,7 +110,7 @@
 			>
 				<Menu class="size-5" />
 			</button>
-			<a data-sveltekit-reload href="/" class="flex items-center gap-2" aria-label="Home">
+			<a href="/user/files" class="flex items-center gap-2" aria-label="Home">
 				<img src="/svelte-logo.svg" alt="Svelte Logo" class="h-8 w-8" />
 			</a>
 
@@ -127,7 +165,7 @@
 	{/if}
 {/snippet}
 
-{#snippet railLink(link: { href: string; label: string; icon: typeof House }, index: number)}
+{#snippet railLink(link: { href: string; label: string; icon: typeof Folder }, index: number)}
 	{@const Icon = link.icon}
 	{@const active = isActive(link.href)}
 	<a

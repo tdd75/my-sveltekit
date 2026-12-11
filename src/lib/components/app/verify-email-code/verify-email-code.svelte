@@ -54,7 +54,7 @@
 		try {
 			await authService.verifyEmailCode({ email, code });
 			authStore.setAuthenticated(true);
-			await goto('/', { invalidateAll: true });
+			await goto('/user/files', { invalidateAll: true });
 		} catch (err) {
 			error = message(err);
 			code = '';

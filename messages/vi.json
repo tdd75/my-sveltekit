@@ -604,5 +604,8 @@
 	"share.title": "Thư mục được chia sẻ",
 	"share.empty": "Thư mục này trống.",
 	"share.not_found": "Link này không còn dùng được, có thể đã bị tắt chia sẻ.",
-	"share.download": "Tải xuống"
+	"share.download": "Tải xuống",
+	"media.lock_short": "Khoá",
+	"media.rotate_short": "Xoay",
+	"media.pip_short": "PiP"
 }

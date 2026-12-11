@@ -65,7 +65,7 @@
 		try {
 			await signInWithPasskey();
 			authStore.setAuthenticated(true);
-			await goto('/', { invalidateAll: true });
+			await goto('/user/files', { invalidateAll: true });
 		} catch (err) {
 			if (!(err instanceof PasskeyCancelled)) error = (err as Error).message;
 		} finally {
@@ -83,7 +83,7 @@
 			await authService.login(data);
 			// Tokens are now in httpOnly cookies
 			authStore.setAuthenticated(true);
-			await goto('/', { invalidateAll: true });
+			await goto('/user/files', { invalidateAll: true });
 		} catch (err) {
 			error = err instanceof Error ? err.message : 'Login failed';
 			notRegistered = err instanceof HttpError && err.status === 404;

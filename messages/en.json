@@ -604,5 +604,8 @@
 	"share.title": "Shared folder",
 	"share.empty": "This folder is empty.",
 	"share.not_found": "This link no longer works. It may have been turned off.",
-	"share.download": "Download"
+	"share.download": "Download",
+	"media.lock_short": "Lock",
+	"media.rotate_short": "Rotate",
+	"media.pip_short": "PiP"
 }

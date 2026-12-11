@@ -24,7 +24,7 @@
 			});
 			if (signed_in) {
 				authStore.setAuthenticated(true);
-				await goto('/', { invalidateAll: true });
+				await goto('/user/files', { invalidateAll: true });
 				return;
 			}
 			status = 'success';

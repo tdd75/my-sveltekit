@@ -22,14 +22,16 @@ describe('FileInfoDialog', () => {
 			created_at: file.created_at,
 			path: [{ id: 3, name: 'Books' }]
 		});
-		render(FileInfoDialog, { file, onChanged: vi.fn(), onDeleted: vi.fn() });
+		render(FileInfoDialog, { file });
 
 		await expect.element(page.getByRole('heading', { name: 'notes.pdf' })).toBeInTheDocument();
 		await expect.element(page.getByText('application/pdf')).toBeInTheDocument();
 		await expect
 			.element(page.getByRole('link', { name: 'Books' }))
 			.toHaveAttribute('href', '/user/files?folder=3');
-		await expect.element(page.getByRole('button', { name: 'Move' })).toBeInTheDocument();
+		await expect
+			.element(page.getByRole('link', { name: 'notes.pdf' }))
+			.toHaveAttribute('href', '/user/files?folder=3&highlight=7');
 		get.mockRestore();
 	});
 });

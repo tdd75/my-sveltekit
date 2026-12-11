@@ -20,6 +20,8 @@
 		/** Called after the file was renamed or moved from its info dialog. */
 		onChanged?: (file: StoredFile) => void;
 		onDeleted?: (file: StoredFile) => void;
+		/** Shows Share as its own button next to the menu, as viewers do. */
+		shareButton?: boolean;
 	}
 
 	let {
@@ -29,7 +31,8 @@
 		iconClass = 'size-4',
 		items,
 		onChanged,
-		onDeleted
+		onDeleted,
+		shareButton = false
 	}: Props = $props();
 
 	let showing = $state<StoredFile | null>(null);
@@ -38,6 +41,10 @@
 
 	const item =
 		'flex items-center gap-2.5 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground';
+
+	function share() {
+		sharing = { kind: 'file', id: file.id, name: file.name, token: file.share_token };
+	}
 
 	async function download() {
 		try {
@@ -53,6 +60,16 @@
 	}
 </script>
 
+{#if shareButton}
+	<button
+		class="flex shrink-0 items-center justify-center rounded-full transition-colors {className}"
+		aria-label={m['files.share']({})}
+		title={m['files.share']({})}
+		onclick={share}
+	>
+		<Share2 class={iconClass} />
+	</button>
+{/if}
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
 		class="flex shrink-0 items-center justify-center rounded-full transition-colors {className}"
@@ -74,14 +91,12 @@
 			<Info class="size-4" />
 			{m['files.info']({})}
 		</DropdownMenu.Item>
-		<DropdownMenu.Item
-			class={item}
-			onSelect={() =>
-				(sharing = { kind: 'file', id: file.id, name: file.name, token: file.share_token })}
-		>
-			<Share2 class="size-4" />
-			{m['files.share']({})}
-		</DropdownMenu.Item>
+		{#if !shareButton}
+			<DropdownMenu.Item class={item} onSelect={share}>
+				<Share2 class="size-4" />
+				{m['files.share']({})}
+			</DropdownMenu.Item>
+		{/if}
 		<DropdownMenu.Item class={item} onSelect={download}>
 			<Download class="size-4" />
 			{m['files.download']({})}
@@ -96,7 +111,7 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<FileInfoDialog bind:file={showing} onChanged={changed} onDeleted={(file) => onDeleted?.(file)} />
+<FileInfoDialog bind:file={showing} />
 <ShareDialog
 	bind:target={sharing}
 	onChanged={(_, token) => changed({ ...file, share_token: token })}

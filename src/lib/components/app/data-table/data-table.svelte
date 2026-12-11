@@ -141,6 +141,7 @@
 				{@const id = key(item)}
 				{@const active = selection?.has(id) ?? false}
 				<li
+					data-item={id}
 					class={[
 						'dt-row flex items-start gap-3 px-4 text-sm transition-colors',
 						dense ? 'py-1.5' : 'py-3',

@@ -122,7 +122,7 @@
 		try {
 			await authService.login({ email: email.trim(), password: newPassword });
 			authStore.setAuthenticated(true);
-			await goto('/', { invalidateAll: true });
+			await goto('/user/files', { invalidateAll: true });
 		} catch {
 			await goto('/auth/login', { invalidateAll: true });
 		}

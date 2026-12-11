@@ -104,9 +104,19 @@
 
 	const MAX_CANVAS_PIXELS = 16_000_000;
 
+	// The latest drawing asked for each canvas; an older one still loading gives up.
+	const latest = new WeakMap<HTMLCanvasElement, object>();
+
+	/** Makes drawings still loading for this canvas give up. */
+	function forget(canvas: HTMLCanvasElement) {
+		latest.set(canvas, {});
+	}
+
 	/**
 	 * Draws a page into a canvas, fitted to the given box and sharp on high-density screens,
 	 * with an invisible text layer over it (the canvas's next sibling) so the text can be selected.
+	 * The page is drawn off screen and copied over once done, so the old page stays until then
+	 * instead of flashing blank, and overlapping drawings never share a canvas.
 	 */
 	async function draw(
 		canvas: HTMLCanvasElement,
@@ -114,33 +124,48 @@
 		width: number,
 		height = Infinity
 	): Promise<Drawing> {
+		const token = {};
+		latest.set(canvas, token);
+		const current = () => latest.get(canvas) === token;
 		const page = await doc!.getPage(number);
+		if (!current()) return { cancel: () => {} };
 		const base = page.getViewport({ scale: 1 });
 		const scale = Math.min(width / base.width, height / base.height);
 		// Match the screen's pixels, but stay under what browsers allow a canvas to hold.
 		const area = base.width * base.height * scale * scale;
 		const density = Math.min(devicePixelRatio || 1, 3, Math.sqrt(MAX_CANVAS_PIXELS / area));
 		const viewport = page.getViewport({ scale: scale * density });
-		canvas.width = viewport.width;
-		canvas.height = viewport.height;
-		canvas.style.width = `${viewport.width / density}px`;
-		canvas.style.height = `${viewport.height / density}px`;
-		const task = page.render({ canvas, viewport });
-		task.promise.catch(() => {});
+		const offscreen = document.createElement('canvas');
+		offscreen.width = viewport.width;
+		offscreen.height = viewport.height;
+		const task = page.render({ canvas: offscreen, viewport });
 
-		const layer = canvas.nextElementSibling as HTMLElement;
-		layer.replaceChildren();
-		layer.style.setProperty('--total-scale-factor', String(scale));
-		const text = new pdfjs.TextLayer({
-			textContentSource: page.streamTextContent(),
-			container: layer,
-			viewport: page.getViewport({ scale })
-		});
-		text.render().catch(() => {});
+		let text: InstanceType<typeof pdfjs.TextLayer> | null = null;
+		task.promise
+			.then(() => {
+				if (!current()) return;
+				canvas.width = offscreen.width;
+				canvas.height = offscreen.height;
+				canvas.style.width = `${viewport.width / density}px`;
+				canvas.style.height = `${viewport.height / density}px`;
+				canvas.getContext('2d')?.drawImage(offscreen, 0, 0);
+				offscreen.width = 0;
+				// Laid out in place, as it measures the words where they are shown.
+				const layer = canvas.nextElementSibling as HTMLElement;
+				layer.replaceChildren();
+				layer.style.setProperty('--total-scale-factor', String(scale));
+				text = new pdfjs.TextLayer({
+					textContentSource: page.streamTextContent(),
+					container: layer,
+					viewport: page.getViewport({ scale })
+				});
+				text.render().catch(() => {});
+			})
+			.catch(() => {});
 		return {
 			cancel: () => {
 				task.cancel();
-				text.cancel();
+				text?.cancel();
 			}
 		};
 	}
@@ -231,6 +256,7 @@
 			([entry]) => {
 				task?.cancel();
 				task = null;
+				forget(canvas);
 				if (!entry.isIntersecting) {
 					canvas.width = 0;
 					canvas.height = 0;

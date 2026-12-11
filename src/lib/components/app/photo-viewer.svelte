@@ -50,6 +50,7 @@
 						file={photo}
 						class="size-9 hover:bg-white/10 data-[state=open]:bg-white/10"
 						iconClass="size-5"
+						shareButton
 						{onDeleted}
 					/>
 				{/if}

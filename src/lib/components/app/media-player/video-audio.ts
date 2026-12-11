@@ -1,8 +1,5 @@
 // Routes a video's sound through Web Audio, so it can be set where the element's own volume is
-// ignored (iPhone, iPad) and turned up past 100%.
-
-/** Loudest boost, as a multiple of the original sound. */
-export const MAX_LOUDNESS = 2;
+// ignored (iPhone, iPad).
 
 let context: AudioContext | null = null;
 const gains = new WeakMap<HTMLMediaElement, GainNode>();

@@ -19,10 +19,11 @@ export function formatOffset(seconds: number, format: (seconds: number) => strin
 
 /**
  * Speed while holding on the video: 2× at first, up to 4× dragging right, 1× down to 0.25× dragging
- * left; a drag over 40% of the width reaches either end. Steps of 0.25×.
+ * left; a short drag (a quarter of the width, at most 120 px) reaches either end. Steps of 0.25×.
  */
 export function holdSpeed(dx: number, width: number): number {
-	const pull = width ? Math.max(-1, Math.min(1, dx / (width * 0.4))) : 0;
+	const reach = Math.min(width * 0.25, 120);
+	const pull = reach ? Math.max(-1, Math.min(1, dx / reach)) : 0;
 	const speed = pull >= 0 ? 2 + pull * 2 : 1 + pull * 0.75;
 	return Math.round(speed * 4) / 4;
 }

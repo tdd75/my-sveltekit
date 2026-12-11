@@ -1,4 +1,5 @@
 import { browser } from '$app/env';
+import { loadVideoSettings } from '#lib/components/app/media-player/video-settings.js';
 import { fileService, type StoredFile } from '#lib/services/file.js';
 import { nextIndex, previousIndex, samePlayback, type Repeat } from '#lib/playlist.js';
 import { playerService, type PlayerSnapshot, type SavedPlayer } from '#lib/services/player.js';
@@ -48,7 +49,7 @@ class PlayerStore {
 	videoPaused = $state(false);
 	videoError = $state(false);
 	/** Playback speed of videos, kept from one video to the next. */
-	videoSpeed = $state(1);
+	videoSpeed = $state(loadVideoSettings().speed);
 	/** Loads video with CORS so its sound can go through Web Audio; off once storage refuses it. */
 	videoCors = $state(true);
 

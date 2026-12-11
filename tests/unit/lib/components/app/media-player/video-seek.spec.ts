@@ -21,8 +21,9 @@ describe('dragSeekSeconds', () => {
 
 	test('holding plays at 2x, faster to the right and slower to the left', () => {
 		expect(holdSpeed(0, 400)).toBe(2);
-		expect(holdSpeed(160, 400)).toBe(4);
+		expect(holdSpeed(100, 400)).toBe(4);
+		expect(holdSpeed(60, 1000)).toBe(3);
 		expect(holdSpeed(-1, 400)).toBe(1);
-		expect(holdSpeed(-400, 400)).toBe(0.25);
+		expect(holdSpeed(-100, 400)).toBe(0.25);
 	});
 });

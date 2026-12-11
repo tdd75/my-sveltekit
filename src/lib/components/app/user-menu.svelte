@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import SubMenu from '#lib/components/app/sub-menu.svelte';
 	import { DropdownMenu } from 'bits-ui';
 	import {
 		Check,
@@ -91,36 +92,31 @@
 				<Settings class="h-4 w-4" />
 				{m['nav.settings']({})}
 			</DropdownMenu.Item>
-			<DropdownMenu.Sub>
-				<DropdownMenu.SubTrigger class="{itemClass} data-[state=open]:bg-accent">
+			<SubMenu
+				triggerClass="{itemClass} data-[state=open]:bg-accent"
+				contentClass="z-50 w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
+			>
+				{#snippet trigger()}
 					<SunMoon class="h-4 w-4" />
 					{m['nav.theme']({})}
 					<ChevronRight class="ml-auto h-4 w-4 text-muted-foreground" />
-				</DropdownMenu.SubTrigger>
-				<DropdownMenu.SubContent
-					class="z-50 w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md outline-none"
-					side="right"
-					align="start"
-					sideOffset={6}
-					alignOffset={-5}
+				{/snippet}
+				<DropdownMenu.RadioGroup
+					value={themeStore.mode}
+					onValueChange={(value) => themeStore.setMode(value as ThemeMode)}
 				>
-					<DropdownMenu.RadioGroup
-						value={themeStore.mode}
-						onValueChange={(value) => themeStore.setMode(value as ThemeMode)}
-					>
-						{#each themes as theme (theme.value)}
-							{@const Icon = theme.icon}
-							<DropdownMenu.RadioItem class={itemClass} value={theme.value}>
-								{#snippet children({ checked })}
-									<Icon class="h-4 w-4" />
-									{theme.label}
-									{#if checked}<Check class="ml-auto h-4 w-4" />{/if}
-								{/snippet}
-							</DropdownMenu.RadioItem>
-						{/each}
-					</DropdownMenu.RadioGroup>
-				</DropdownMenu.SubContent>
-			</DropdownMenu.Sub>
+					{#each themes as theme (theme.value)}
+						{@const Icon = theme.icon}
+						<DropdownMenu.RadioItem class={itemClass} value={theme.value}>
+							{#snippet children({ checked })}
+								<Icon class="h-4 w-4" />
+								{theme.label}
+								{#if checked}<Check class="ml-auto h-4 w-4" />{/if}
+							{/snippet}
+						</DropdownMenu.RadioItem>
+					{/each}
+				</DropdownMenu.RadioGroup>
+			</SubMenu>
 		</div>
 		<div class="border-t p-1">
 			<DropdownMenu.Item
