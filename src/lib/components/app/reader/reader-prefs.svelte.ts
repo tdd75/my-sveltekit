@@ -36,9 +36,6 @@ export const READER_FONTS: Record<ReaderFont, { family: string; label?: string }
 	inter: { family: '"Inter Variable", system-ui, sans-serif', label: 'Inter' }
 };
 
-export const TEXT_COLORS = ['#1f1f1f', '#5b4636', '#3a4a3a', '#d4d4d4', '#ffffff', '#f0d9a8'];
-export const BACKGROUND_COLORS = ['#ffffff', '#f4ecd8', '#e6efe0', '#2b2b2b', '#121212', '#000000'];
-
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.38 0 0 0 0 0.3 0 0 0 0.16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`;
 
 /** Textures laid over the background color, so they suit light and dark colors alike. */
@@ -54,7 +51,7 @@ const KEY = 'reader.prefs';
 
 /** Reading settings shared by every document, kept on this device. */
 class ReaderPrefs {
-	theme = $state<ReaderTheme | 'custom'>('light');
+	theme = $state<ReaderTheme>('light');
 	color = $state(READER_THEMES.light.color);
 	background = $state(READER_THEMES.light.background);
 	backdrop = $state<ReaderBackdrop>('none');
@@ -77,9 +74,6 @@ class ReaderPrefs {
 						? 'dark'
 						: 'light';
 			this.setTheme(theme, false);
-			if (saved.theme === 'custom') this.theme = 'custom';
-			if (typeof saved.color === 'string') this.color = saved.color;
-			if (typeof saved.background === 'string') this.background = saved.background;
 			if (saved.backdrop === 'photo' && typeof saved.backdropFileId === 'number') {
 				this.backdrop = 'photo';
 				this.backdropFileId = saved.backdropFileId;
@@ -101,8 +95,6 @@ class ReaderPrefs {
 				KEY,
 				JSON.stringify({
 					theme: this.theme,
-					color: this.color,
-					background: this.background,
 					backdrop: this.backdrop,
 					backdropFileId: this.backdropFileId,
 					font: this.font,
@@ -121,16 +113,6 @@ class ReaderPrefs {
 		this.color = READER_THEMES[theme].color;
 		this.background = READER_THEMES[theme].background;
 		if (save) this.save();
-	}
-
-	setColors(colors: { color?: string; background?: string }) {
-		this.color = colors.color ?? this.color;
-		this.background = colors.background ?? this.background;
-		const preset = Object.entries(READER_THEMES).find(
-			([, pair]) => pair.color === this.color && pair.background === this.background
-		);
-		this.theme = preset ? (preset[0] as ReaderTheme) : 'custom';
-		this.save();
 	}
 
 	setBackdrop(backdrop: ReaderBackdrop, photo: StoredFile | null = null) {
@@ -162,14 +144,6 @@ class ReaderPrefs {
 }
 
 export const readerPrefs = new ReaderPrefs();
-
-/** Reads a typed hex color (`#1f1f1f`, `1f1f1f` or `#fff`) as `#rrggbb`, or null if it isn't one. */
-export function parseHex(input: string): string | null {
-	const hex = input.trim().replace(/^#/, '').toLowerCase();
-	if (/^[0-9a-f]{6}$/.test(hex)) return `#${hex}`;
-	if (/^[0-9a-f]{3}$/.test(hex)) return `#${[...hex].map((digit) => digit + digit).join('')}`;
-	return null;
-}
 
 /** Where the user stopped in a document: an EPUB location or a scroll ratio. */
 export function savedPosition(id: number): string | null {

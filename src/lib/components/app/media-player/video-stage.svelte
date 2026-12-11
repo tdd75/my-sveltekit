@@ -313,9 +313,23 @@
 		showLevel('brightness', brightness, linger);
 	}
 
+	// iPhones can only send the bare video full screen, into the system player without our
+	// gestures; there the stage covers the window instead.
+	let covering = $state(false);
+
+	$effect(() => {
+		if (fullscreen) return;
+		covering = false;
+		if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
+	});
+
 	async function toggleFullscreen() {
 		if (document.fullscreenElement) {
 			await document.exitFullscreen().catch(() => {});
+			return;
+		}
+		if (covering) {
+			fullscreen = false;
 			return;
 		}
 		if (stage?.requestFullscreen) {
@@ -326,10 +340,9 @@
 			};
 			orientation.lock?.(orientationChoice).catch(() => {});
 		} else {
-			// iPhones only let the video itself go full screen.
-			(
-				video as HTMLVideoElement & { webkitEnterFullscreen?: () => void }
-			)?.webkitEnterFullscreen?.();
+			covering = true;
+			fullscreen = true;
+			showControls();
 		}
 	}
 
@@ -339,6 +352,7 @@
 	let leftFullscreenAt = 0;
 
 	function onFullscreenChange() {
+		if (covering) return;
 		const was = fullscreen;
 		fullscreen = document.fullscreenElement === stage;
 		if (!fullscreen) screen.orientation?.unlock?.();
@@ -350,6 +364,7 @@
 	}
 
 	function onVisibilityChange() {
+		if (covering) return;
 		if (document.visibilityState === 'hidden') {
 			// Some browsers drop full screen just before the page hides.
 			if (fullscreen || Date.now() - leftFullscreenAt < 1000) resumeFullscreen = true;
@@ -565,10 +580,9 @@
 	bind:clientWidth={stageWidth}
 	bind:clientHeight={stageHeight}
 	style:height={turned && !fullscreen ? 'min(calc(100dvh - 7rem), 80vw)' : undefined}
-	class="group/stage relative flex size-full items-center justify-center overflow-hidden bg-black select-none [&:fullscreen_video]:h-full [&:fullscreen_video]:max-h-none {controlsShown ||
-	locked
-		? ''
-		: 'cursor-none'}"
+	class="group/stage flex items-center justify-center overflow-hidden bg-black select-none [&:fullscreen_video]:h-full [&:fullscreen_video]:max-h-none {covering
+		? 'fixed inset-0 z-[70] h-dvh w-screen [&_video]:h-full [&_video]:max-h-none'
+		: 'relative size-full'} {controlsShown || locked ? '' : 'cursor-none'}"
 >
 	<BitsConfig defaultPortalTo={fullscreen ? stage : undefined}>
 		{@render children()}

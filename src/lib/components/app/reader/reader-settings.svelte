@@ -4,12 +4,9 @@
 	import { fileService } from '#lib/services/file.js';
 	import * as m from '#lib/paraglide/messages.js';
 	import {
-		parseHex,
-		BACKGROUND_COLORS,
 		READER_BACKDROPS,
 		READER_FONTS,
 		READER_THEMES,
-		TEXT_COLORS,
 		readerPrefs,
 		type ReaderBackdrop,
 		type ReaderFont,
@@ -45,57 +42,8 @@
 	}
 
 	const chosen = 'ring-2 ring-primary ring-offset-1 ring-offset-popover';
-	const swatch = 'size-7 shrink-0 rounded-full border';
 	const tile = 'flex h-12 items-end justify-center overflow-hidden rounded-md border pb-1 text-xs';
 </script>
-
-{#snippet colorRow(label: string, colors: string[], value: string, onPick: (color: string) => void)}
-	<div class="space-y-2">
-		<div class="flex items-center justify-between gap-2">
-			<p class="text-sm">{label}</p>
-			<input
-				class="h-7 w-24 rounded-md border bg-transparent px-2 font-mono text-xs uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring"
-				aria-label="{label} (hex)"
-				spellcheck="false"
-				maxlength="7"
-				{value}
-				oninput={(event) => {
-					const color = parseHex(event.currentTarget.value);
-					if (color) onPick(color);
-				}}
-				onblur={(event) => (event.currentTarget.value = value)}
-				onkeydown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-			/>
-		</div>
-		<div class="flex flex-wrap items-center gap-2">
-			{#each colors as color (color)}
-				<button
-					class="{swatch} {value === color ? chosen : ''}"
-					style:background={color}
-					aria-label={color}
-					title={color}
-					onclick={() => onPick(color)}
-				></button>
-			{/each}
-			<label
-				class="{swatch} relative cursor-pointer bg-[conic-gradient(red,yellow,lime,cyan,blue,magenta,red)] {colors.includes(
-					value
-				)
-					? ''
-					: chosen}"
-				title={m['reader.custom_color']({})}
-			>
-				<input
-					type="color"
-					class="absolute inset-0 size-full cursor-pointer opacity-0"
-					aria-label={m['reader.custom_color']({})}
-					{value}
-					oninput={(event) => onPick(event.currentTarget.value)}
-				/>
-			</label>
-		</div>
-	</div>
-{/snippet}
 
 <div class="space-y-4">
 	<!-- PDF pages keep their own type, so only books and plain text get these. -->
@@ -157,16 +105,6 @@
 			{/each}
 		</div>
 	</div>
-
-	{@render colorRow(m['reader.text_color']({}), TEXT_COLORS, readerPrefs.color, (color) =>
-		readerPrefs.setColors({ color })
-	)}
-	{@render colorRow(
-		m['reader.background_color']({}),
-		BACKGROUND_COLORS,
-		readerPrefs.background,
-		(background) => readerPrefs.setColors({ background })
-	)}
 
 	<div class="space-y-2">
 		<p class="text-sm">{m['reader.background_image']({})}</p>

@@ -82,7 +82,7 @@
 					class="flex size-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10"
 					aria-label={m['reader.exit_fullscreen']({})}
 					title={m['reader.exit_fullscreen']({})}
-					onclick={() => document.exitFullscreen().catch(() => {})}
+					onclick={() => (fullscreen = false)}
 				>
 					<ChevronDown class="size-6" />
 				</button>
@@ -134,8 +134,11 @@
 	<Dialog.Portal>
 		<Dialog.Overlay class="fixed inset-0 z-50 bg-black/80" />
 		{#if full && file}
+			<!-- No transform while full screen, so a stage covering the window is placed by the window. -->
 			<Dialog.Content
-				class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-black shadow-2xl outline-none"
+				class="fixed z-50 flex flex-col overflow-hidden bg-black outline-none {fullscreen
+					? 'inset-0'
+					: 'top-1/2 left-1/2 max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-6xl -translate-x-1/2 -translate-y-1/2 rounded-xl shadow-2xl'}"
 				onOpenAutoFocus={(event) => event.preventDefault()}
 			>
 				{#if !fullscreen}{@render header()}{/if}

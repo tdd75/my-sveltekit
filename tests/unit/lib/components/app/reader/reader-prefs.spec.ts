@@ -15,15 +15,6 @@ describe('readerPrefs', { concurrent: false }, () => {
 		expect(readerPrefs.recolorsPdf).toBe(true);
 	});
 
-	test('own colors become custom until they match a preset again', () => {
-		readerPrefs.setTheme('light', false);
-		readerPrefs.setColors({ color: '#ffffff' });
-		expect(readerPrefs.theme).toBe('custom');
-
-		readerPrefs.setColors({ color: '#dcdcdc', background: '#000000' });
-		expect(readerPrefs.theme).toBe('black');
-	});
-
 	test('a backdrop on the light look still recolors PDFs', () => {
 		readerPrefs.setTheme('light', false);
 		readerPrefs.setBackdrop('paper');
@@ -39,12 +30,5 @@ describe('readerPrefs', { concurrent: false }, () => {
 		readerPrefs.fontSize = 12;
 		readerPrefs.resize(-1);
 		expect(readerPrefs.fontSize).toBe(12);
-	});
-
-	test('reads typed hex colors', async () => {
-		const { parseHex } = await import('#lib/components/app/reader/reader-prefs.svelte.js');
-		expect(parseHex('#1F1F1F')).toBe('#1f1f1f');
-		expect(parseHex('fff')).toBe('#ffffff');
-		expect(parseHex('#12345')).toBeNull();
 	});
 });

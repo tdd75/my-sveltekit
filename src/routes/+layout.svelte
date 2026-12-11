@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import InstallBanner from '#lib/components/app/install-banner.svelte';
+	import { install } from '#lib/stores/install.svelte.js';
 	import { page } from '$app/state';
 	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query';
 	import { locales, localizeHref } from '#lib/paraglide/runtime.js';
@@ -36,6 +38,11 @@
 		seedUserProfile(data.user);
 	});
 
+	onMount(() => install.init());
+
+	// The public landing page brings its own header.
+	const appChrome = $derived(page.route.id !== '/' && !page.route.id?.startsWith('/admin'));
+
 	function seedUserProfile(user: UserProfile | null) {
 		if (user) {
 			queryClient.setQueryData(USER_PROFILE_KEY, user);
@@ -47,7 +54,7 @@
 
 <QueryClientProvider client={queryClient}>
 	<div class="flex min-h-screen flex-col">
-		{#if !page.route.id?.startsWith('/admin')}
+		{#if appChrome}
 			<Navigation />
 		{/if}
 
@@ -65,6 +72,9 @@
 	<UpdateBanner />
 	<SessionEndedBanner />
 	<PasskeyPrompt />
+	{#if authStore.isAuthenticated}
+		<InstallBanner />
+	{/if}
 	{#if authStore.isAuthenticated}
 		<SettingsDialog />
 	{/if}

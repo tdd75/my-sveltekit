@@ -103,14 +103,20 @@
 <nav class="border-b bg-background">
 	<div class="app-container flex h-16 items-center justify-between">
 		<div class="flex items-center gap-2 md:gap-8">
-			<button
-				class="-ml-2 flex size-9 items-center justify-center rounded-lg hover:bg-accent md:hidden"
-				aria-label={m['nav.open_menu']({})}
-				onclick={() => (menuOpen = true)}
+			{#if isAuthenticated}
+				<button
+					class="-ml-2 flex size-9 items-center justify-center rounded-lg hover:bg-accent md:hidden"
+					aria-label={m['nav.open_menu']({})}
+					onclick={() => (menuOpen = true)}
+				>
+					<Menu class="size-5" />
+				</button>
+			{/if}
+			<a
+				href={isAuthenticated ? '/user/files' : '/'}
+				class="flex items-center gap-2"
+				aria-label="Home"
 			>
-				<Menu class="size-5" />
-			</button>
-			<a href="/user/files" class="flex items-center gap-2" aria-label="Home">
 				<img src="/svelte-logo.svg" alt="Svelte Logo" class="h-8 w-8" />
 			</a>
 

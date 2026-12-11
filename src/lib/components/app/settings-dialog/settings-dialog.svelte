@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Dialog } from 'bits-ui';
-	import { ShieldCheck, UserRound } from '@lucide/svelte';
+	import { ShieldCheck, Smartphone, UserRound } from '@lucide/svelte';
+	import AppContent from './app-content.svelte';
 	import ProfileContent from './profile-content.svelte';
 	import SecurityContent from './security-content.svelte';
 	import { settingsDialog } from './settings-dialog.svelte.js';
@@ -11,7 +12,8 @@
 		[
 			{ id: 'profile', label: m['profile.title']({}), icon: UserRound },
 			{ id: 'security', label: m['settings.security']({}), icon: ShieldCheck }
-		]
+		],
+		[{ id: 'app', label: m['settings.app']({}), icon: Smartphone }]
 	] as const;
 </script>
 
@@ -57,6 +59,8 @@
 					<ProfileContent />
 				{:else if settingsDialog.section === 'security'}
 					<SecurityContent />
+				{:else if settingsDialog.section === 'app'}
+					<AppContent />
 				{/if}
 			</div>
 		</Dialog.Content>
